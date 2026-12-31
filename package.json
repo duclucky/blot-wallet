@@ -1,0 +1,33 @@
+{
+  "name": "blot-wallet",
+  "version": "0.17.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=26.13.0"
+  },
+  "scripts": {
+    "test": "node --test net/*.test.mjs",
+    "build": "node build/build.mjs all"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "0.8.1",
+    "@scure/bip39": "1.6.0",
+    "@zama-fhe/sdk": "4.0.0-alpha.28",
+    "ethers": "6.16.0",
+    "viem": "2.58.15",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@ethereumjs/common": "10.2.0",
+    "@ethereumjs/evm": "10.2.0",
+    "@ethereumjs/util": "10.2.0",
+    "@openzeppelin/contracts": "5.5.0",
+    "esbuild": "0.28.2",
+    "solc": "0.8.27"
+  },
+  "overrides": {
+    "ws": "8.23.4"
+  }
+}

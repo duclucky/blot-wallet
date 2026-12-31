@@ -1,0 +1,5 @@
+# Every file keeps its exact bytes. The contracts are part of the deployed
+# metadata hash, and the build compares hashes.
+* -text
+vendor/zama/* binary
+*.gz binary
