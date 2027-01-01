@@ -2,14 +2,14 @@
 
 A Windows wallet that pays on BNB Chain without publishing the amount. BSC Testnet only.
 
-**[See what it does and try it in your browser](https://blot-wallet.pages.dev)**. One button opens a small Windows desktop with a simulated wallet. A separate check opens a real balance and a real payment on BSC Testnet through Nym. You enter no key.
+**[See what it does and try it in your browser](https://blot-wallet.pages.dev)**. The page starts with a video of a real payment. One button opens a small Windows desktop with a simulated wallet. Another makes a real private payment on BSC Testnet, from a demo wallet and through Nym. You enter no key.
 
 ![Home screen with the balance under an ink blot](docs/home.png)
 
 - **The amount is encrypted.** Payments use Zama's confidential token. Only the sender and the recipient can decrypt the amount.
 - **Your IP address stays apart from your account.** Every wallet request leaves through the Nym mixnet. If Nym is unavailable, the wallet stops. It has no direct fallback.
 - **A post-quantum key controls the account.** Payments are signed with ML-DSA-65 and checked on the chain by the precompile at `0x71`. No older key stands behind it.
-- **You can prove one thing without showing the rest.** A proof link shows one amount, one total, or only whether a total reaches a minimum. The reader needs a browser, not a wallet. [Open three real ones](https://blot-wallet.pages.dev/#check).
+- **You can prove one thing without showing the rest.** A proof link shows one amount, one total, or only whether a total reaches a minimum. The reader needs a browser, not a wallet. [Open three real ones](https://blot-wallet.pages.dev/#use).
 - **The wallet pays its own fees** in tBNB. There is no sponsor and no second Windows wallet to fund.
 
 **Still public:** both addresses, the time, the fee, and the amount whenever you convert into or out of the private token.

@@ -3,10 +3,12 @@ using System.Collections;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 sealed partial class Wallet {
     // Draw the words without placing their text on the clipboard or in an
@@ -33,12 +35,34 @@ sealed partial class Wallet {
         }
     }
     [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr window,uint affinity);
+    [DllImport("dwmapi.dll")] static extern int DwmFlush();
     WordSheet sheet;
+    int cover;
     void ClearWords(){
         if(sheet==null)return;
-        sheet.Clear();sheet=null;
+        sheet.Clear();sheet=null;Uncover();
+    }
+    // Windows leaves this window out of recordings only from the next time it draws
+    // the desktop. So the words wait for that, and the window comes back to recordings
+    // only after they are gone from the screen.
+    static async Task Drawn(){
+        await Task.Run(()=>{for(int i=0;i<4;i++)DwmFlush();});
+        await Task.Delay(120);
+    }
+    async Task<bool> Cover(){
+        cover++;
         var handle=new WindowInteropHelper(this).Handle;
-        if(handle!=IntPtr.Zero)SetWindowDisplayAffinity(handle,0);
+        // Windows before version 2004 cannot remove the window, but can show it black.
+        bool hidden=SetWindowDisplayAffinity(handle,0x11)||SetWindowDisplayAffinity(handle,1);
+        await Drawn();
+        return hidden;
+    }
+    async void Uncover(){
+        int at=++cover;
+        await Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ContextIdle);
+        await Drawn();
+        var handle=new WindowInteropHelper(this).Handle;
+        if(at==cover && handle!=IntPtr.Zero)SetWindowDisplayAffinity(handle,0);
     }
     void ShowRecoveryWarning(){
         Go("security");StartPage("","");
@@ -54,26 +78,30 @@ sealed partial class Wallet {
             if(!HasPassword(pw)){Notice("Enter your wallet password.",true);pw.Focus();return;}
             int at=privacyEpoch;
             string password=pw.Password;pw.Clear();
+            page.IsEnabled=false;
+            bool hidden=await Cover();
+            page.IsEnabled=true;
+            if(!MayReveal(at)){password=null;Uncover();return;}
             await Call(new{cmd="recovery_words",currentPassword=password},"Checking wallet password",result=>{
                 var values=(IList)result;
                 try{
                     if(values.Count!=24 || !MayReveal(at)){Notice("Words stayed hidden. Try again when ready.");return;}
-                    ShowWords(values);
+                    ShowWords(values,hidden);
                 }finally{for(int i=0;i<values.Count;i++)values[i]=null;}
             });
+            if(sheet==null)Uncover();
         },true);
         form.Children.Add(PaymentActions(reveal,ButtonFor("back","Cancel",Security)));
         Add(Columns(info,form));pw.Focus();
     }
-    void ShowWords(IList words){
+    void ShowWords(IList words,bool hidden){
         StartPage("","");
         var timer=PrivacyTimer();timer.Visibility=Visibility.Visible;
         var bar=Between(Heavy("Write these down in order",32),timer);
         bar.Margin=new Thickness(0,0,0,6);Add(bar);
         sheet=new WordSheet(words);NameControl(sheet,"wordSheet");
-        var blocked=SetWindowDisplayAffinity(new WindowInteropHelper(this).Handle,0x11);
         Add(Tile(sheet,Paper,5));
-        var note=Label(blocked?"Never share these words.":"Screen capture protection unavailable.",14,Ink);
+        var note=Label(hidden?"Never share these words.":"Screen capture protection unavailable.",14,Ink);
         var hide=ButtonFor("hideWords","Hide words",Conceal,true);
         hide.Margin=new Thickness(10,8,4,0);hide.MinHeight=36;hide.Padding=new Thickness(10,5,10,5);
         Add(Between(note,hide));

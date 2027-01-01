@@ -104,7 +104,7 @@ sealed partial class Wallet {
         add("27-working",()=>w.Progress107(1,false));
         add("28-withdraw-credit",()=>w.CreditReview(new Obj{{"sender",SampleSelf},{"deposit","900000000000000"},{"cap","91200000000000"},{"withdrawn","808800000000000"},{"expires",DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()+180000}}));
         add("29-recovery",w.ShowRecoveryWarning);
-        add("30-words",()=>{var list=new System.Collections.ArrayList();for(int i=1;i<=24;i++)list.Add("sample"+i);w.ShowWords(list);});
+        add("30-words",()=>{var list=new System.Collections.ArrayList();for(int i=1;i<=24;i++)list.Add("sample"+i);w.ShowWords(list,true);});
         add("31-contact-edit",()=>w.Contacts("","",w.Activity,SamplePeer.ToLowerInvariant()));
         add("32-request",()=>w.ReceivePage(SampleCode(),"12.00"));
         Func<int,bool,Obj> paid=(n,own)=>new Obj{{"block",151700453L-n*61000L},{"index",(long)n},{"hash","0x"+n.ToString("x64")},{"canonical",SampleHash},

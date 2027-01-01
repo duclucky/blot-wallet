@@ -3,7 +3,7 @@
 param([string]$Setup="$PSScriptRoot\..\out\release\Blot Setup.exe",[string]$Keep="")
 $ErrorActionPreference="Stop"
 $base=Join-Path ([IO.Path]::GetTempPath()) ("qw-installer-"+[guid]::NewGuid().ToString("N"))
-$dir=Join-Path $base "Blot\0.18.1.0";$menu=Join-Path $base "menu"
+$dir=Join-Path $base "Blot\0.18.2.0";$menu=Join-Path $base "menu"
 New-Item -ItemType Directory -Force $dir,$menu|Out-Null;Remove-Item $dir
 $type=[Reflection.Assembly]::LoadFile((Resolve-Path $Setup).Path).GetType("Maintenance")
 function Apply($a){$type.GetMethod("Apply").Invoke($null,[object[]]([string]$dir,[string]$menu,[string]$a))|Out-Null}

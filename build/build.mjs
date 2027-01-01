@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 
-const VERSION="0.18.1";
+const VERSION="0.18.2";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const at=(...p)=>path.join(root,...p),out=(...p)=>at("out",...p);
 fs.mkdirSync(out(),{recursive:true});

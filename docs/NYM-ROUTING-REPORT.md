@@ -23,7 +23,7 @@ The app has no analytics, crash reports, update check or remote fonts.
 
 Only one process, `gateway.mjs`, may open connections. It accepts a fixed list of hosts, methods and argument shapes. The Rust core and the payment engine have no network permission.
 
-**The website.** The simulation makes no requests beyond its own files. The live check sends its requests through Nym from a browser worker. The site's own host still sees each visitor's IP address, as any website does.
+**The website.** The simulation makes no requests beyond its own files. The real payment, the wallet check and the proof links send their requests through Nym from a browser worker. The site's own host still sees each visitor's IP address, as any website does.
 
 ## 2. Source IP
 

@@ -50,7 +50,7 @@ Small groups of users, a recent conversion or matching times can still reveal a 
 - Testnet only. No independent audit. The installer is unsigned.
 - A read permit stays valid for its day even after the wallet locks.
 - The recovery words restore the key and funds. They do not restore contacts or local history.
-- The recovery words disappear after 60 seconds and are hidden from screen capture and accessibility tools. This is a precaution against accidents, not against malware.
+- The recovery words disappear after 60 seconds and are hidden from screen capture and accessibility tools. This is a precaution against accidents, not against malware. Before version 0.18.2, a screen recording could catch the words for one or two frames.
 
 ## Reporting a problem
 
