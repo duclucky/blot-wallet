@@ -9,7 +9,7 @@ A Windows wallet that pays on BNB Chain without publishing the amount. BSC Testn
 - **The amount is encrypted.** Payments use Zama's confidential token. Only the sender and the recipient can decrypt the amount.
 - **Your IP address stays apart from your account.** Every wallet request leaves through the Nym mixnet. If Nym is unavailable, the wallet stops. It has no direct fallback.
 - **A post-quantum key controls the account.** Payments are signed with ML-DSA-65 and checked on the chain by the precompile at `0x71`. No older key stands behind it.
-- **You can prove one thing without showing the rest.** A proof link shows one amount, one total, or only whether a total reaches a minimum. The reader needs a browser, not a wallet.
+- **You can prove one thing without showing the rest.** A proof link shows one amount, one total, or only whether a total reaches a minimum. The reader needs a browser, not a wallet. [Open three real ones](https://blot-wallet.pages.dev/#check).
 - **The wallet pays its own fees** in tBNB. There is no sponsor and no second Windows wallet to fund.
 
 **Still public:** both addresses, the time, the fee, and the amount whenever you convert into or out of the private token.
@@ -43,7 +43,7 @@ npm test
 | Account factory | [`0x58976edAe66B251557E9537F4C915f4afaCbA54c`](https://testnet.bscscan.com/address/0x58976edAe66B251557E9537F4C915f4afaCbA54c) |
 | Account code | [`0x61309e0650427CE2e2085f5C52Bf7BbeaF2AB582`](https://testnet.bscscan.com/address/0x61309e0650427CE2e2085f5C52Bf7BbeaF2AB582) |
 | cUSDCMock, Zama's confidential token | [`0xbD875FBC6048461f703691793049Da082CeF9e78`](https://testnet.bscscan.com/address/0xbD875FBC6048461f703691793049Da082CeF9e78) |
-| Totals and minimums for proof links, `Statement` | `0x3C5543eBCb5F0A5fC2D209d8D386c1fdCA108E91`, **not deployed yet**. Until it is, the app only makes links for one payment. That path is tested up to the review screen. Nobody has made a real one yet. |
+| Totals and minimums for proof links, `Statement` | [`0x3C5543eBCb5F0A5fC2D209d8D386c1fdCA108E91`](https://testnet.bscscan.com/address/0x3C5543eBCb5F0A5fC2D209d8D386c1fdCA108E91) |
 
 `node contracts/compile.mjs` compiles the contracts and checks that the account and `Statement` match the code hashes the wallet pins.
 

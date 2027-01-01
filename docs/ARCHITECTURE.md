@@ -62,7 +62,7 @@ A proof link shows one fact about one to ten payments to whoever holds the link.
 | Account factory, `DirectFactory` | `0x58976edAe66B251557E9537F4C915f4afaCbA54c` |
 | Account code, `MLDSA65Account` | `0x61309e0650427CE2e2085f5C52Bf7BbeaF2AB582` |
 | EntryPoint 0.8 | `0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108` |
-| Proofs, `Statement` | `0x3C5543eBCb5F0A5fC2D209d8D386c1fdCA108E91`, not deployed yet |
+| Proofs, `Statement` | `0x3C5543eBCb5F0A5fC2D209d8D386c1fdCA108E91` |
 | cUSDCMock, Zama's confidential token | `0xbD875FBC6048461f703691793049Da082CeF9e78` |
 | USDCMock, the public token | `0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC` |
 

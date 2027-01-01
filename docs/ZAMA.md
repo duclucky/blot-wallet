@@ -24,7 +24,7 @@ The amounts stay in the token. The wallet gives `Statement` access with `allowTr
 
 The reader is an ordinary key made for one statement. It never holds funds. It can sign one kind of message: a one-day permit for that result.
 
-`Statement` is not deployed yet. It is tested in a local EVM with stand-ins for Zama's executor and access list, and by unsigned simulation against the real ones on BSC Testnet.
+`Statement` has been on BSC Testnet since 1 January 2027. Its code matches the hash the wallet pins. It is tested in a local EVM with stand-ins for Zama's executor and access list, and on the testnet with one total and one minimum over three real payments. The reader's page opened both.
 
 ## What the wallet checks
 
