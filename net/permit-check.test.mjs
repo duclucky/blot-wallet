@@ -38,7 +38,28 @@ test("ACL, other wallets, block tags, overrides and providers do not share appro
     }
     await check(async()=>rpc(),req());
   });
-  assert.equal(calls,14);
+  // The chain number is the one public answer that one operation asks for once.
+  assert.equal(calls,13);
+});
+test("one chain answer serves one operation and one provider, and a failure is asked again",async()=>{
+  const chain={method:"eth_chainId",params:[]};
+  let calls=0,clock=0,down=true;
+  const rpc=async()=>{calls++;if(down)throw Error("offline");return "0x61"};
+  const other=async()=>{calls++;return "0x38"};
+  await scoped(wallet,async()=>{
+    await assert.rejects(check(rpc,chain,()=>clock),/offline/);
+    down=false;
+    for(let i=0;i<3;i++)assert.equal(await check(rpc,chain,()=>clock),"0x61");
+    assert.equal(calls,2);
+    assert.equal(await check(other,chain,()=>clock),"0x38");
+    clock=20000;
+    assert.equal(await check(other,chain,()=>clock),"0x38");
+    assert.equal(calls,4);
+  });
+  await scoped(wallet,()=>check(rpc,chain,()=>clock));
+  assert.equal(calls,5);
+  await check(rpc,chain);await check(rpc,chain);
+  assert.equal(calls,7); // Outside an operation nothing is shared.
 });
 
 test("an RPC failure, wrong magic or malformed return cannot approve a signature",async()=>{

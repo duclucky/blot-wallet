@@ -1,6 +1,6 @@
 # Nym routing report
 
-Blot 0.17.0, measured on 31 December 2026 from one Windows 10 computer in Vietnam. The probes in parts 2 to 4 used public requests only. Part 5 comes from real payments between throwaway test wallets.
+Blot 0.17.0, measured on 31 December 2026 from one Windows 10 computer in Vietnam. Part 5 describes 0.18.4 and was measured on 1 January 2027. The probes in parts 2 to 4 used public requests only. Part 5 only reads the public demo wallet. Part 6 comes from real payments between throwaway test wallets.
 
 **Result:** every request to a named service went through the Nym mixnet. We recorded no direct connection to any service. When the network was cut, the wallet failed and did not fall back.
 
@@ -62,11 +62,36 @@ Ten rounds. Each round starts a new tunnel, then sends every request three times
 
 **Tunnel setup:** median 11.0 s, range 8.7 to 11.4 s, 10 of 10 opened.
 
-**Dead tunnels.** One of the 10 tunnels opened but answered nothing. In an earlier set it was 3 of 14, and it also happened in run 1 above. The wallet replaces such a tunnel after about 22 seconds, so a cold start can take close to a minute. One of our starts took 55.8 s. A first `eth_chainId` read now gives up after 22 s instead of 32 s.
+**Dead tunnels.** One of the 10 tunnels opened but answered nothing. In an earlier set it was 3 of 14, and it also happened in run 1 above. Version 0.17.0 replaced such a tunnel after about 22 seconds, so a cold start could take close to a minute. One of our starts took 55.8 s. Part 5 describes what 0.18.4 does.
 
-**What we did about latency.** The wallet keeps one tunnel for later requests, sends independent reads together and ships Zama's large public parameters with the app.
+## 5. Less waiting, without less privacy
 
-## 5. Real payments through Nym
+Nym's mixing and cover traffic stay on, and there is still no direct path. Version 0.18.4 only removes waiting that the wallet caused itself. Each row is the time from the click to the answer, with a new tunnel every time. Old and new ran at the same time on the same computer.
+
+| From a cold start | 0.18.3, median (range) | 0.18.4, median (range) |
+|---|---:|---:|
+| Show the private balance | 39.5 s (33.0 to 107.3) | 27.5 s (19.6 to 36.0) |
+| Prepare a private payment | 55.2 s (47.1 to 61.4) | 43.3 s (30.8 to 52.4) |
+| Prepare making an amount public | 76.4 s (70.8 to 81.7) | 57.7 s (45.9 to 68.6) |
+| Check the account | 26.1 s (22.4 to 35.7) | 19.0 s (15.9 to 21.9) |
+
+Each version made 41 attempts: 18, 12, 5 and 6. With 0.18.3, three gave no answer within 110 s. With 0.18.4 one failed, because a service refused the exit of that tunnel. The rule for refused exits below was added after that, and the 21 attempts since then all gave an answer.
+
+With the tunnel already open, 0.18.4 shows the balance in 11.7 s (11.1 to 17.7) and prepares a payment in 19.3 s (16.5 to 20.8), four attempts each. The setting "Connect Nym on unlock" opens it early. It is off unless the person turns it on, because the entry gateway then sees a connection at every unlock.
+
+What changed:
+
+- **Start.** Nym's client downloads seven public directory files one after another before it opens a tunnel. The wallet now asks for the same files at the same time.
+- **Order.** Inside a tunnel the client looks up one service name at a time, 2 to 3 s each. The wallet now asks the service it waits for first.
+- **Fewer connections.** A new connection to a provider costs about 2 s, an answer on an open one about 1 s. Small reads to one provider now share a connection.
+- **Together.** Read access and the encrypted amount are prepared while the account is being checked. The signature still waits until two providers confirm the account.
+- **Uploads.** A 38 KB encrypted amount took about 4 s with 8 KB in flight and takes about 2 s with 32 KB.
+- **Dead tunnels.** A new tunnel without any answer is replaced after 13 s, the next one after 25 s. A request that must not be sent twice is never cut off by this rule.
+- **Refused exits.** If a service turns away the exit of this tunnel, a read moves to a new tunnel once.
+
+What an observer can see stays almost the same. The entry gateway and the directory server see the same hosts as before. The seven directory files now arrive together, and the larger send window can make an upload burst shorter. We did not measure whether either helps someone who watches the network.
+
+## 6. Real payments through Nym
 
 Ten BSC Testnet transactions on 31 December 2026 and 1 January 2027. Preparation times include opening a new tunnel.
 
@@ -79,7 +104,7 @@ Ten BSC Testnet transactions on 31 December 2026 and 1 January 2027. Preparation
 
 **A fault we found and fixed here.** When a tunnel died, the wallet repeated its reads through a new one, but two harmless bundler reads were missing from the list of requests it may repeat. The whole preparation then failed. Preparing a conversion failed in 3 of the first 5 attempts. We traced one of them to this fault. No payment was signed or lost. After the fix 5 of 5 attempts worked, though no tunnel died during those five. A test now reproduces the fault.
 
-## 6. What this does not prove
+## 7. What this does not prove
 
 - Nym hides the IP address from the services. It does not hide the account: addresses, times and fees are public on the chain.
 - Someone who watches both the entry gateway and the chain may link a payment by time.
@@ -90,6 +115,7 @@ Ten BSC Testnet transactions on 31 December 2026 and 1 January 2027. Preparation
 
 ```
 node checks/nym.mjs 10
+node checks/speed.mjs out/app 3 balance
 node checks/cut.mjs
 node checks/echo.mjs
 ```

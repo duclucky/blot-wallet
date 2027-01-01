@@ -7,11 +7,12 @@ import {E,X,p,q,ep,sdkFor,client,pq,bulkNodes} from "./runtime.mjs";
 
 import {assetCap,assetOperation,quantity,destination,wrapper,wrapperImpl,usd,registry,slot,checkReserve,findRequest,finalizedAmount} from "./assets.mjs";
 import {settlementGate} from "./settlement.mjs";
+import {together} from "./parallel.mjs";
 import {cap} from "./rules.mjs";
 import {walletFunds,available} from "./bundler.mjs";
 import {codeHashCall,checkCodeHashes} from "./codehash.mjs";
 import {route} from "./link.mjs";
-import {has,load,record,assetKeys,submitOp,submitPriority,receipt,encrypt,checkChains} from "./network.mjs";
+import {has,load,record,assetKeys,submitOp,submitPriority,receipt,encrypt,preparePublicKey,checkChains} from "./network.mjs";
 import {confirmed} from "./inbox.mjs";
 import {scanNodes} from "./runtime.mjs";
 import {STATEMENT,STATEMENT_HASH} from "./statement.mjs";
@@ -108,7 +109,7 @@ export function assetHistory(sender){
 const EMPTY=E.keccak256("0x");
 export const sameFact=(a,b)=>a.viewer===b.viewer&&a.form===b.form&&a.floor===b.floor&&
  a.payments.map(x=>x.hash+":"+x.index).join()===b.payments.map(x=>x.hash+":"+x.index).join();
-export function assetsSession({state,ask,mark,reveal}){
+export function assetsSession({state,ask,mark,reveal,access}){
  let draft,priorityCheck;
  // One fact for one reader. Nothing moves, so no token or registry state matters.
  async function prove(t,previous){
@@ -246,6 +247,30 @@ export function assetsSession({state,ask,mark,reveal}){
     if(immediate)mark("priority-state-checked");
     return result;
   };
+  // Making money public needs read access and the public key list. Ask for both
+  // during the checks. Read access is signed only for a confirmed account.
+  let amount;
+  const planned=([s,funds,b])=>{
+   const {active,nonce}=s;
+   if(!active&&["unshield","finalize"].includes(kind))throw Error("inactive");
+   if((kind==="usd"||kind==="shield")&&BigInt(units)>b.balance)throw Error("funds");
+   const key="asset-"+sender+"-"+nonce;
+   if(has(key)||has("op-"+sender+"-"+nonce)||has("credit-"+sender+"-"+nonce)||(!active&&has("activate-"+sender)))throw Error("pending");
+   const plan={...scope,sender,kind,to,units,active,nonce,chain:97,cap:assetCap({kind,ownerOnly}),contract:b.contract,codeHash:b.codeHash};
+   checkReserve(plan,funds);
+   return {key,plan};
+  };
+  const opening=async()=>{
+    void preparePublicKey().catch(()=>{});
+    const checked=checks().then(facts=>{
+      planned(facts);
+      if(facts[0].h===E.ZeroHash)throw Error("empty");
+      return facts;
+    });
+    amount=checked.then(()=>encrypt(sender,units,tokenAddress));
+    amount.catch(()=>{}); // Awaited with the balance below.
+    return access(t,checked,tokenAddress).catch(async error=>{await amount.catch(()=>{});throw error;});
+  };
   const simulate=async payout=>{
    if(immediate){
      // The full call below also checks the payment through the account itself.
@@ -281,14 +306,9 @@ export function assetsSession({state,ask,mark,reveal}){
        const decrypt=()=>sdkFor().decryption.decryptPublicValuesWithProof([id]);
        return immediate?withPublicAcl(client,id,mark,decrypt,earlyAcl):decrypt();
      },simulate,ownerOnly)
-   : [await checks(),null];
+   : [kind==="unshield"&&!signing?await opening():await checks(),null];
   const {active,nonce,owner}=s;
-  if(!active&&["unshield","finalize"].includes(kind))throw Error("inactive");
-  if((kind==="usd"||kind==="shield")&&BigInt(units)>b.balance)throw Error("funds");
-  const key="asset-"+sender+"-"+nonce;
-  if(has(key)||has("op-"+sender+"-"+nonce)||has("credit-"+sender+"-"+nonce)||(!active&&has("activate-"+sender)))throw Error("pending");
-  const plan={...scope,sender,kind,to,units,active,nonce,chain:97,cap:assetCap({kind,ownerOnly}),contract:b.contract,codeHash:b.codeHash};
-  checkReserve(plan,funds);
+  const {key,plan}=planned([s,funds,b]);
   if(automatic&&!signing){
    const rows=assetHistory(sender);
    const pairs=new Map(rows.filter(r=>r.ownerOnly===ownerOnly&&r.finishId&&r.fee&&!r.failed).map(r=>[r.finishId,r.fee]));
@@ -318,9 +338,11 @@ export function assetsSession({state,ask,mark,reveal}){
   }
   if(kind==="unshield"){
    if(s.h===E.ZeroHash)throw Error("empty");
-   const [balance]=await reveal(t,[s.h],null,tokenAddress);
+   // The same pair a private payment prepares: nothing is offered for approval
+   // unless both the balance and the encrypted amount are ready.
+   const [[balance],input]=await together([reveal(t,[s.h],null,tokenAddress),amount]);
    if(BigInt(balance)<BigInt(units))throw Error("funds");
-   [plan.handle,plan.proof]=await encrypt(sender,units,tokenAddress);
+   [plan.handle,plan.proof]=input;
    plan.source=s.h;
   }
   if(payoutPlan)Object.assign(plan,payoutPlan);

@@ -8,12 +8,12 @@ const abi = new Interface(["function persistAllowed(bytes32,address) view return
 
 // Start exactly the checks the SDK requests for this pair of handles. The
 // SDK still decodes the responses. No permission survives this operation.
-export function beginAcl(client, account, handles, mark) {
+export function beginAcl(client, account, handles, mark, contract = T) {
   const slots = new Map();
   const jobs = [];
   for (const h of new Set(handles)) {
     if (h === ZeroHash) continue;
-    for (const who of [account,T]) {
+    for (const who of [account,contract]) {
       const data = abi.encodeFunctionData("persistAllowed",[h,who]);
       const params = [{to: ACL,data},"latest"];
       const value = client.request({method:"eth_call",params});

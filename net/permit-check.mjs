@@ -27,7 +27,7 @@ export function permitSession() {
 }
 
 export async function withPermitCheck(address, task, mark = () => {}, seed, finish) {
-  const scope = { address: address.toLowerCase(), active: true, mark, checked:seed, seeded:!!seed };
+  const scope = { address: address.toLowerCase(), active: true, mark, chains: new Map(), checked:seed, seeded:!!seed };
   try {
     const result = await current.run(scope, task);
     finish?.(scope.checked);
@@ -35,6 +35,7 @@ export async function withPermitCheck(address, task, mark = () => {}, seed, fini
   } finally {
     scope.active = false;
     scope.checked = undefined;
+    scope.chains.clear();
   }
 }
 
@@ -42,6 +43,23 @@ export async function readWithPermitCheck(rpc, request, now = () => performance.
   const scope = current.getStore();
   const args = request?.params;
   const call = args?.[0];
+  // The SDK asks this same service for its chain before each of its steps.
+  // One live answer serves one operation. It never carries over to the next.
+  if (scope?.active && request.method === "eth_chainId") {
+    const known = scope.chains.get(rpc);
+    if (known && now() - known.at < 20000) return known.answer;
+    // Until it is answered it counts as new, however long a cold start takes.
+    const entry = { answer: rpc(request), at: Infinity };
+    scope.chains.set(rpc, entry);
+    try {
+      const id = await entry.answer;
+      entry.at = now();
+      return id;
+    } catch (error) {
+      if (scope.chains.get(rpc) === entry) scope.chains.delete(rpc);
+      throw error;
+    }
+  }
   if (!scope?.active || request.method !== "eth_call" || !Array.isArray(args) ||
       args.length !== 2 || args[1] !== "latest" ||
       typeof call?.to !== "string" || call.to.toLowerCase() !== scope.address ||

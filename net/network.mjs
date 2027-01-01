@@ -6,7 +6,7 @@ import { inCanonicalBlock, blockReceipt } from "./canonical.mjs";
 import fs from "node:fs";
 import { writeOnce } from "./journal.mjs";
 import assert from "node:assert/strict";
-import { E, X, p, q, ct, ep, d, sdkFor, scanNodes, bulkNodes } from "./runtime.mjs";
+import { E, X, p, q, ct, ep, d, reader, sdkFor, scanNodes, bulkNodes } from "./runtime.mjs";
 import { factory, fa, impl, price } from "./rules.mjs";
 import { route, emit } from "./link.mjs";
 import { RPC } from "./policy.mjs";
@@ -54,6 +54,8 @@ export async function infrastructure() {
 }
 let encryptor, ready;
 export function preparePublicKey() {
+  // The check on Ethereum starts a little later. Open its connection now.
+  if (!ready) void reader.getChainId().catch(() => {});
   encryptor ??= sdkFor();
   return ready ??= encryptor.relayer.fetchFheEncryptionKeyBytes()
     .then(()=>{emit({step:"public-key-ready"});return true;})

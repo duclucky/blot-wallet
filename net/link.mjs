@@ -110,8 +110,15 @@ export async function route(input, opt = {}) {
       headers: { "content-type": "application/octet-stream" },
     });
   }
+  // A second connection takes longer than waiting for the one being opened.
+  if (["user-decrypt","input-proof"].includes(kind)) await warming;
   if (kind === "user-decrypt") await authorizePost();
   opt.signal?.throwIfAborted();
+  const send = () => deliver({ kind, url, method, body, headers });
+  const { status, bytes, headers: found } = await (kind === "keyurl" ? keyList(url, send) : send());
+  return new Response(Buffer.from(bytes), { status, headers: found });
+}
+async function deliver({ kind, url, method, body, headers }) {
   const id = ++seq,
     t = Date.now();
   emit({ request: kind, id });
@@ -132,20 +139,30 @@ export async function route(input, opt = {}) {
     selected = matchParams(JSON.parse(bytes).response);
     keys.clear();
   }
-  return new Response(bytes, {
-    status: r.status,
-    headers: r.headers,
-  });
+  return { status: r.status, bytes, headers: r.headers };
 }
 // Only public metadata on the same approved HTTPS host. Never include
 // account information, handles, referral data, a signature or a cookie.
-export async function warmRelayer() {
-  try {
-    const res = await route("https://" + relayer + "/v2/keyurl");
-    await res.arrayBuffer();
-    emit({step:res.ok ? "relayer-ready" : "relayer-unavailable"});
-  } catch {
-    emit({step:"relayer-unavailable"});
-  }
+// One open connection serves every read for a while, so ask once a minute.
+// The SDK reads the same list before an encryption and shares this answer.
+let warming;
+const lists = new Map();
+function keyList(url, load) {
+  const known = lists.get(url);
+  if (known && performance.now() - known.at < 60000) return known.answer;
+  const entry = { at: Infinity, answer: load() };
+  lists.set(url, entry);
+  entry.answer.then(r => {
+    if (r.status === 200) entry.at = performance.now();
+    else lists.delete(url);
+  }, () => lists.delete(url));
+  return entry.answer;
+}
+export function warmRelayer() {
+  const work = route("https://" + relayer + "/v2/keyurl").then(
+    res => emit({step:res.ok ? "relayer-ready" : "relayer-unavailable"}),
+    () => emit({step:"relayer-unavailable"}));
+  const done = work.finally(() => { if (warming === done) warming = undefined; });
+  return warming = done;
 }
 globalThis.fetch = route;

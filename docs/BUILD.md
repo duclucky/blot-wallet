@@ -40,6 +40,7 @@ Run one step with `node build/build.mjs <step>`, or everything with `Build Blot.
 | `checks/history.ps1` | How new blocks join the packaged history, and that no gap is hidden | None |
 | `node checks/core.mjs out/app --live` | The core with a throwaway wallet | Reads through Nym |
 | `node checks/nym.mjs 10` | Tunnel set-up, latency and direct connections | Public requests |
+| `node checks/speed.mjs out/app 3 balance` | How long a balance, a payment review or a status takes from a cold start. Uses the public demo wallet and sends nothing. | Reads through Nym |
 | `node checks/cut.mjs` | Network loss without a direct fallback | Public requests |
 | `node checks/echo.mjs` | The address a server sees, directly and through Nym | Public requests |
 | `node checks/fund.mjs` | The test money step, simulated on live testnet state | Public requests |

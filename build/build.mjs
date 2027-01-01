@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 
-const VERSION="0.18.3";
+const VERSION="0.18.4";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const at=(...p)=>path.join(root,...p),out=(...p)=>at("out",...p);
 fs.mkdirSync(out(),{recursive:true});
@@ -93,7 +93,7 @@ function stageBundle(){
   // The gateway is the only process with network permission. It loads the pinned
   // Nym client as a separate, unmodified file.
   const network=bundle({entryPoints:{gateway:"net/gateway.mjs"},external:["./nym-transport.mjs"],
-    platform:"node",target:"node26",outdir:bin,outExtension:{".js":".mjs"},legalComments:"inline"}).filter(f=>!/^net\/(gateway|tunnel|dns|policy|wire|owner-deployment)\.mjs$/.test(f));
+    platform:"node",target:"node26",outdir:bin,outExtension:{".js":".mjs"},legalComments:"inline"}).filter(f=>!/^net\/(gateway|tunnel|directory|dns|policy|wire|owner-deployment)\.mjs$/.test(f));
   need(!network.length,"Unexpected gateway input: "+network.join(", "));
   keep.add("gateway.mjs");
   for(const name of ["nym-transport.mjs","smolmix_wasm_bg.wasm"])stage(name,fs.readFileSync(at("vendor/nym",name)));

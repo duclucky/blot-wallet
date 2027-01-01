@@ -38,9 +38,9 @@ const provider = (host) => {
   return new E.JsonRpcProvider(req, 97, {
     staticNetwork: true,
     cacheTimeout: -1,
-    // The primary accepts a 12-read review and a 6-read fee quote.
-    // The secondary rejects even six calls, so preserve its five-call cap.
-    batchMaxCount: host===RPC[1] ? 12 : 5,
+    // The primary accepts 30 reads at once, so a whole review fits in one
+    // request. The secondary refuses more than five (both on 2027-01-01).
+    batchMaxCount: host===RPC[1] ? 24 : 5,
     batchStallTime: 8,
   });
 };
@@ -116,7 +116,11 @@ const client = createPublicClient({
   transport: transport(bscTestnet.network),
 });
 const v = bscTestnet.keyVerification.chain,
-  reader = createPublicClient({ transport: transport(v.network) });
+  // Zama's public key check. It asks for the chain number before each step too.
+  reader = createPublicClient({ transport: (options) => {
+    const t = transport(v.network)(options), read = req => t.request(req);
+    return { ...t, request: req => readWithPermitCheck(read, req) };
+  } });
 const scoped = {
   ...bscTestnet,
   network: { request: (a) => client.request(a) },
@@ -133,10 +137,13 @@ function sdkFor(signer) {
       relayers: { 97: node({ batchRpcCalls: true, fetchRetries: 0 }) },
       storage: new MemoryStorage(),
       telemetry: false,
+      // More threads than this make the encryption proof slower: 4.3 s with 8
+      // and 9.5 s with all 56 of one computer.
+      runtime: { numberOfThreads: Math.max(1,Math.min(8,navigator.hardwareConcurrency || 1)) },
       // Official v4 creates only Permit V2 for new grants.
       permitTTL: 1,
       ...(signer ? { signer } : {}),
     }),
   );
 }
-export { E, X, p, q, ct, ep, d, client, sdkFor, MlDsa65PermitSigner, pq };
+export { E, X, p, q, ct, ep, d, client, reader, sdkFor, MlDsa65PermitSigner, pq };

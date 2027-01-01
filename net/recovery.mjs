@@ -15,16 +15,22 @@ export function replayable(kind) {
       ),
     );
 }
-// Only the first user-initiated read tunnel uses the short IPR budget.
-// History also uses the same short IPR attempts on replacement tunnels.
+// The first tunnel tries each exit for a short time. Nothing has left it yet,
+// so this holds for every action. History does the same on later tunnels.
 export function fastStart(action,generation) {
-  return generation === 1 && ["connect","fees","review","scan"].includes(action);
+  return generation === 1 || action === "scan";
 }
+// A first tunnel usually opens within 7 to 13 s. One that stalls is replaced
+// before any request leaves it. The replacement keeps the longer budget.
 export function bootTimeout(action,generation) {
-  // A stalled first tunnel may be replaced before any request leaves it.
-  // Leave the original budget to the replacement and to all other actions.
-  if(action==="scan" && generation===1)return 18000;
-  return fastStart(action,generation) ? 25000 : 46000;
+  return generation === 1 ? (action === "scan" ? 18000 : 20000) : 46000;
+}
+// Some tunnels open and then carry nothing. A working one gives its first
+// answer within 5 to 9 s. Until a tunnel has answered once, a read that is
+// safe to repeat waits this long and then moves to a new tunnel. Each try is
+// more patient, and the last one keeps the normal limit for a slow network.
+export function silence(attempt) {
+  return [13000,25000][attempt] ?? Infinity;
 }
 // Starts after the tunnel reports online. Signing retains the normal limit.
 export function requestTimeout(q,attempt) {
@@ -57,6 +63,19 @@ export class RoutePool {
     this.generation = 0;
     this.closed = false;
     this.armed = false;
+    this.refused = new Set();
+  }
+  // Some services turn away single Nym exits. Asking again through the same
+  // exit cannot help, so a read moves to a new tunnel, once for each service
+  // until that service answers. History asks another provider instead.
+  turnedAway(q, r, route, attempt) {
+    const host = new URL(q.url).hostname;
+    if (r.status === 200) this.refused.delete(host);
+    if (r.status !== 403 || attempt || q.action === "scan" || !replayable(tag(q.url, q.method, q.body))) return false;
+    if (route !== this.current) return true; // Already replaced for this reason.
+    if (route.fixed || this.refused.has(host)) return false;
+    this.refused.add(host);
+    return true;
   }
   drop(route) {
     if (route && route === this.current) {
@@ -83,10 +102,12 @@ export class RoutePool {
            [502,503,504].includes(r.status) && this.current===route) continue;
         if (!r.status || [502, 503, 504].includes(r.status))
           throw Error("unavailable");
+        if (this.turnedAway(q, r, route, attempt)) throw Error("refused");
         return r;
       } catch {
         this.drop(route);
-        if (attempt || !replayable(kind)) throw Error("network");
+        // One new tunnel after a failure, two when the tunnel never answered.
+        if (attempt >= (route.silent ? 2 : 1) || !replayable(kind)) throw Error("network");
       }
     }
   }

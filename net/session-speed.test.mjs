@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {RoutePool,requestTimeout,bootTimeout} from "./recovery.mjs";
+import {RoutePool,requestTimeout,bootTimeout,fastStart,silence} from "./recovery.mjs";
 import {RPC} from "./policy.mjs";
 
 const fees={action:"fees",url:"https://"+RPC[1],method:"POST",headers:{},
@@ -29,13 +29,28 @@ test("preparing the tunnel only once reuses it and lock prevents reopening",asyn
   await assert.rejects(pool.run(fees));
 });
 
-test("only the initial read tunnel has a shorter startup deadline",()=>{
- for(const action of ["connect","fees","review","scan"]){
-   assert.equal(bootTimeout(action,1),action==="scan"?18000:25000);
+// Nothing has left a first tunnel before it opens, whatever the action is.
+test("only the first tunnel has a shorter startup deadline",()=>{
+ for(const action of ["connect","fees","review","scan","activate","submit","withdraw","balance"]){
+   assert.equal(bootTimeout(action,1),action==="scan"?18000:20000);
    assert.equal(bootTimeout(action,2),46000);
+   assert.equal(fastStart(action,1),true);
+   assert.equal(fastStart(action,2),action==="scan");
  }
- for(const action of ["activate","submit","withdraw","balance"])
-   assert.equal(bootTimeout(action,1),46000);
+});
+test("a tunnel that never answers is replaced twice at most, with growing patience",async()=>{
+  assert.deepEqual([0,1,2,3].map(silence),[13000,25000,Infinity,Infinity]);
+  const attempt=async(silent,request=fees)=>{
+    let opened=0;const tries=[];
+    const pool=new RoutePool(()=>{opened++;return {silent,request:async(q,n)=>{tries.push(n);return {failed:true}},close(){}}});
+    await assert.rejects(pool.run(request),/network/);
+    return [opened,tries];
+  };
+  assert.deepEqual(await attempt(true),[3,[0,1,2]]);
+  assert.deepEqual(await attempt(false),[2,[0,1]]);
+  // A payment already handed over is never sent a second time here.
+  assert.deepEqual(await attempt(true,{...fees,url:"https://public.pimlico.io/v2/97/rpc",
+    body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_sendUserOperation",params:[{},"0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108"]})}),[1,[0]]);
 });
 
 test("header-only history batches have a short deadline after Nym is ready",()=>{

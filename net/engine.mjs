@@ -54,16 +54,20 @@ import {
 
 export function session(ask, mark) {
   let identity, draft, withdrawal, reader, readerToken, checkedHash, checkedHandles;
-  async function permit(t, preparing = false, contract=X.T) {
+  async function permit(t, preparing = false, contract=X.T, checked=null) {
     if (!reader || readerToken!==contract) {
       mark("account-permit");
+      void warmRelayer();
       const signer = new MlDsa65PermitSigner({
         account: t.address,
         contract,
         publicKey: E.getBytes(t.publicKey),
         client: preparing ? prepareProvider(client, q, mark) : client,
-        sign: async ({ digest, permit:{message:m} }) =>
-          E.getBytes((await ask("permit", digest,{start:Number(m.startTimestamp),key:m.publicKey,extra:m.extraData})).signature),
+        sign: async ({ digest, permit:{message:m} }) => {
+          // Nothing is signed before both providers confirm this account.
+          if (checked) await checked;
+          return E.getBytes((await ask("permit", digest,{start:Number(m.startTimestamp),key:m.publicKey,extra:m.extraData})).signature);
+        },
       });
       const sdk = sdkFor(signer);
       await signer.grant(sdk);
@@ -91,22 +95,39 @@ export function session(ask, mark) {
     mark(unique.length ? "decrypted" : "no-decrypt-needed");
     return result;
   }
-  async function state(t, checkingFunds=false, contract=X.T) {
+  // Read access needs several public answers that do not depend on the account.
+  // Ask for them while the account is being checked. The signature waits for
+  // that check, and nothing may still ask for one after this returns.
+  async function access(t, checked, contract=X.T) {
+    const [facts, granted] = await Promise.allSettled([checked, permit(t,false,contract,checked)]);
+    for (const part of [facts,granted]) if (part.status === "rejected") throw part.reason;
+    return facts.value;
+  }
+  // Ask who may read this balance as soon as its handle is known. That joins
+  // the next public reads in one request. The SDK decides with these answers.
+  const rights = (t, handle, contract) => handle.then(h => {
+    if (h === E.ZeroHash) return null;
+    const acl = beginAcl(client, t.address, [h], mark, contract);
+    acl.done.catch(() => {});
+    return acl;
+  });
+  async function state(t, checkingFunds=false, contract=X.T, found=null) {
     const sender = t.address,
       owner = E.keccak256(t.publicKey);
     const deployed = () => {
       const w = new E.Contract(sender, X.walletABI, p);
       return Promise.all([w.ownerKeyHash(), w.entryPoint(), w.getNonce()]);
     };
-    // Only schedule these reads early for previously confirmed accounts.
-    const previous = latest(sender);
-    const known = previous && (has(previous + "-receipt") || load(previous).active === true);
+    const handle = (contract===X.T?ct:new E.Contract(contract,X.tokenABI,p)).confidentialBalanceOf(sender);
+    found?.(handle);
+    // A new account has no code yet, so these early reads may fail. An active
+    // account is always read again in that case.
     const [a, b, h, predicted, facts] = await Promise.all([
       p.getCode(sender),
       q.getCode(sender),
-      (contract===X.T?ct:new E.Contract(contract,X.tokenABI,p)).confidentialBalanceOf(sender),
+      handle,
       factoryContract.predict(owner),
-      known ? deployed() : null,
+      deployed().catch(() => null),
       infrastructure(),
       // walletFunds also verifies chain 97 on both of these providers.
       checkingFunds ? null : checkChains(),
@@ -191,7 +212,7 @@ export function session(ask, mark) {
     }
     return out;
   }
-  const assets=assetsSession({ask,state,mark,reveal});
+  const assets=assetsSession({ask,state,mark,reveal,access});
   return async function run(t) {
     const { action, address: sender, publicKey } = t;
     assert.equal(E.getAddress(sender), sender);
@@ -278,6 +299,7 @@ export function session(ask, mark) {
       return receipt(name,mark);
     }
     if (action === "review") {
+      draft = null;
       destination(t.to, sender);
       parseUnits(t.amount);
       // Public parameters only. No amount, permit or private key is sent here.
@@ -286,11 +308,49 @@ export function session(ask, mark) {
     mark("state");
     const balanceToken=action==="balance"&&t.ownerOnly===true?ownerToken:X.T;
     const candidate = action === "submit" ? confirm(draft, t.review, Date.now()) : null;
-    const [st, funds, chainDigest] = await Promise.all([
-      state(t, action==="review",balanceToken),
+    const reading = action === "balance" || action === "review";
+    let acl = null;
+    const facts = Promise.all([
+      state(t, action==="review",balanceToken,
+        reading ? handle => {acl = rights(t,handle,balanceToken).catch(() => null);} : null),
       action === "review" ? walletFunds([p,q],sender) : null,
       candidate ? ep.getUserOpHash(candidate) : null,
     ]);
+    const checked = facts.then(([st,funds,chainDigest]) => {
+      if (reading) {
+        if (!st.active && action === "review" && has("activate-"+sender)) throw Error("pending");
+        // An inactive account cannot decrypt its balance. A private transfer above
+        // the balance moves zero and still costs a fee, so it must be checkable.
+        if (!st.active) throw Error("inactive");
+        if (action === "review") {
+          recipient(t.to, sender);
+          if (st.h === E.ZeroHash) throw Error("empty");
+          if (funds.total < BigInt(cap)) throw Error("sponsor");
+        }
+      }
+      return {st,funds,chainDigest};
+    });
+    // Only after validating chain, account, recipient, amount and fee reserve.
+    // No user operation can be prepared if either proof or balance check fails.
+    const proof = action === "review" ? checked.then(() => {
+      mark("encrypt");
+      return together([
+        encrypt(sender, parseUnits(t.amount)),
+        // Check only public bundler capabilities while generating the proof.
+        // submitOp still checks the bundler again before any broadcast.
+        available(route),
+      ]);
+    }) : null;
+    proof?.catch(() => {}); // Awaited below, after any earlier failure.
+    const readable = reading ? access(t, checked, balanceToken) : checked;
+    const {st,funds,chainDigest} = await readable.catch(async error => {
+      await proof?.catch(() => {}); // Leave no request running behind an answer.
+      throw error;
+    });
+    const decrypt = async () => {
+      const early = await acl, work = () => reveal(t, [st.h], null, balanceToken);
+      return early ? early.run(work) : work();
+    };
     if (action === "status")
       return {
         active: st.active,
@@ -322,31 +382,14 @@ export function session(ask, mark) {
       return {...row,actual};
     }
     if (action === "balance") {
-      if (!st.active) throw Error("inactive");
       const t0 = Date.now();
-      const [balance] = await reveal(t, [st.h],null,balanceToken);
+      const [balance] = await decrypt();
       return { balance, reused:false, decodeMs: Date.now() - t0 };
     }
     if (action === "review") {
-      if(!st.active && has("activate-"+sender))throw Error("pending");
-      // An inactive account cannot decrypt its balance. A private transfer above
-      // the balance moves zero and still costs a fee, so it must be checkable.
-      if(!st.active)throw Error("inactive");
-      draft = null;
       const to = recipient(t.to, sender),
         units = parseUnits(t.amount);
-      if (st.h === E.ZeroHash) throw Error("empty");
-      if (funds.total < BigInt(cap)) throw Error("sponsor");
-      mark("encrypt");
-      // Only after validating chain, account, recipient, amount and fee reserve.
-      // No user operation can be prepared if either proof or balance check fails.
-      const [input, balance] = await together([
-        encrypt(sender, units),
-        reveal(t, [st.h]),
-        // Check only public bundler capabilities while generating the proof.
-        // submitOp still checks the bundler again before any broadcast.
-        available(route),
-      ]);
+      const [[input], balance] = await together([proof, decrypt()]);
       if (BigInt(balance[0]) < BigInt(units)) throw Error("funds");
       const plan = {
         ...st,
