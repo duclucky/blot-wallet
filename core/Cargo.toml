@@ -1,6 +1,6 @@
 [package]
 name = "blot-core"
-version = "0.18.2"
+version = "0.18.3"
 license = "MIT"
 description = "Key custody and signing policy for the Blot wallet"
 edition = "2024"

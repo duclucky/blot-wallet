@@ -1,4 +1,4 @@
-Blot 0.18.1 for Windows, BSC Testnet
+Blot 0.18.3 for Windows, BSC Testnet
 
 Use test tokens only. No independent person has audited this version.
 The installer is unsigned. Compare its SHA-256 with SHA256SUMS.txt before you

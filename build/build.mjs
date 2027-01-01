@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 
-const VERSION="0.18.2";
+const VERSION="0.18.3";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const at=(...p)=>path.join(root,...p),out=(...p)=>at("out",...p);
 fs.mkdirSync(out(),{recursive:true});
@@ -64,6 +64,10 @@ function check(){
     const found=JSON.parse(fs.readFileSync(path.join(pkg(name),"package.json"))).version;
     need(found===version,name+" is "+found+", expected "+version);
   }
+  // Every place that shows the version must show this one.
+  for(const [file,text] of [["package.json",`"version": "${VERSION}"`],["core/Cargo.toml",`version = "${VERSION}"`],["desktop/Shell.cs",`"Blot ${VERSION}"`],
+    ["desktop/Wallet.cs",`"${VERSION}.0"`],["desktop/setup/Maintenance.cs",`"${VERSION}.0"`],["desktop/setup/Maintenance.cs",`Version ${VERSION} for Windows`],["desktop/setup/README.txt",`Blot ${VERSION} for Windows`]])
+    need(fs.readFileSync(at(file),"utf8").includes(text),file+" does not name version "+VERSION);
   log("inputs match their pins");
 }
 function stageBundle(){
