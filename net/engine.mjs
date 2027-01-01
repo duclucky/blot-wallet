@@ -7,8 +7,8 @@ import {walletFunds,selfPaid,available,activationLimit,price} from "./bundler.mj
 import {route} from "./link.mjs";
 import {initCode} from "./factory.mjs";
 import { beginAcl } from "./acl.mjs";
-import { checkedEvent } from "./inbox.mjs";
-import { scanNodes, archiveNodes } from "./runtime.mjs";
+import { confirmed } from "./inbox.mjs";
+import { scanNodes, bulkNodes, archiveNodes } from "./runtime.mjs";
 import { liveSnapshot } from "./snapshot.mjs";
 import assert from "node:assert/strict";
 import { guardedRead, unmodified } from "./read-barrier.mjs";
@@ -317,10 +317,7 @@ export function session(ask, mark) {
     }
     if(action==="detail"){
       if(!st.active)throw Error("inactive");
-      const row=await checkedEvent(scanNodes,sender,t.event).catch(error=>{
-        if(error.code!=="H0S200_4444")throw error;
-        return checkedEvent(archiveNodes,sender,t.event);
-      });
+      const [row]=await confirmed([scanNodes,bulkNodes,archiveNodes],sender,[t.event]);
       const [actual]=await reveal(t,[row.handle]);
       return {...row,actual};
     }

@@ -125,6 +125,18 @@ export async function checkedEvents(pair,account,rows){
   assert.deepEqual(results[0],results[1],"conflict");
   return results[0];
 }
+// Providers drop old receipts or refuse busy Nym exits, so the next independent
+// pair is asked. A source that disagrees ends the check: it is never skipped.
+export async function confirmed(sources,account,rows){
+  let failure;
+  for(const pair of sources)try{
+    return rows.length===1?[await checkedEvent(pair,account,rows[0])]:await checkedEvents(pair,account,rows);
+  }catch(error){
+    if(error.name==="AssertionError")throw error;
+    failure=error;
+  }
+  throw failure;
+}
 // One identical bounded batch per operator. The two public finalized tips
 // may advance independently. Match the saved tip and page boundary by hash.
 export const deployment=143691546;

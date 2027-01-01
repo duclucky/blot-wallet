@@ -12,7 +12,7 @@ import {walletFunds,available} from "./bundler.mjs";
 import {codeHashCall,checkCodeHashes} from "./codehash.mjs";
 import {route} from "./link.mjs";
 import {has,load,record,assetKeys,submitOp,submitPriority,receipt,encrypt,checkChains} from "./network.mjs";
-import {checkedEvents} from "./inbox.mjs";
+import {confirmed} from "./inbox.mjs";
 import {scanNodes} from "./runtime.mjs";
 import {STATEMENT,STATEMENT_HASH} from "./statement.mjs";
 import {checkPlan,direction,fact,forms,rising} from "./prove.mjs";
@@ -118,10 +118,7 @@ export function assetsSession({state,ask,mark,reveal}){
    const {form,floor,viewer,events}=t;
    assert(forms.includes(form)&&Array.isArray(events));
    mark("proof-payments");
-   const [rows,account]=await Promise.all([checkedEvents(scanNodes,sender,events).catch(error=>{
-     if(error.code!=="H0S200_4444")throw error;
-     return checkedEvents(bulkNodes,sender,events);
-    }),state(t,true)]);
+   const [rows,account]=await Promise.all([confirmed([scanNodes,bulkNodes],sender,events),state(t,true)]);
    if(!account.active)throw Error("inactive");
    payments=rising(rows).map(({hash,index,block,handle,from,to})=>({hash,index,block,handle,from,to}));
    direction(payments,sender);

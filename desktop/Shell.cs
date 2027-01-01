@@ -175,7 +175,8 @@ sealed partial class Wallet {
     press.Setters.Add(new Setter(UIElement.OpacityProperty,0.78,"Face"));
     template.Triggers.Add(press);b.Template=template;
     Action appearance=delegate{
-        bool selected=id.StartsWith("filter",StringComparison.Ordinal) && !b.IsEnabled;
+        // The chosen filter is switched off by itself. A busy page switches every button off.
+        bool selected=id.StartsWith("filter",StringComparison.Ordinal) && Equals(b.ReadLocalValue(UIElement.IsEnabledProperty),false);
         bool muted=id=="submit" && !b.IsEnabled;
         bool hover=b.IsEnabled && b.IsMouseOver;
         bool strong=main && !muted;
@@ -273,7 +274,7 @@ sealed partial class Wallet {
             AutoReverse=true,RepeatBehavior=RepeatBehavior.Forever,EasingFunction=new SineEase{EasingMode=EasingMode.EaseInOut}});
     };
     foot.Children.Add(bar);foot.Children.Add(statusFrame);stamp.Margin=new Thickness(0,9,0,0);
-    var sign=Label("Blot 0.18.0",13,Grey,false);sign.Margin=stamp.Margin;
+    var sign=Label("Blot 0.18.1",13,Grey,false);sign.Margin=stamp.Margin;
     foot.Children.Add(Between(stamp,sign));DockPanel.SetDock(foot,Dock.Bottom);body.Children.Add(foot);
     scroll.Content=page;body.Children.Add(scroll);
     frame=new DockPanel();DockPanel.SetDock(side,Dock.Top);frame.Children.Add(side);frame.Children.Add(body);Content=frame;

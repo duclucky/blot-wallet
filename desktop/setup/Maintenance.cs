@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 [assembly:AssemblyTitle("Blot Setup")]
-[assembly:AssemblyVersion("0.18.0.0")]
+[assembly:AssemblyVersion("0.18.1.0")]
 
 public static class Maintenance {
     const string Title="Blot";
@@ -53,13 +53,20 @@ public static class Maintenance {
         if(!File.Exists(link) && action=="verify")throw new IOException("The shortcut is missing. Choose Repair.");
         dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         dynamic item=shell.CreateShortcut(link);
+        bool mine=false;
         if(File.Exists(link)){
-            if(!String.Equals(item.TargetPath,exe,StringComparison.OrdinalIgnoreCase) ||
-               !String.Equals(item.WorkingDirectory,dir,StringComparison.OrdinalIgnoreCase) ||
-               !String.IsNullOrEmpty(item.Arguments))
+            string target=item.TargetPath,start=item.WorkingDirectory;
+            mine=String.Equals(target,exe,StringComparison.OrdinalIgnoreCase) && String.Equals(start,dir,StringComparison.OrdinalIgnoreCase);
+            // Another version of Blot, installed next to this one.
+            bool sibling=!mine && !String.IsNullOrEmpty(target) && Path.GetFileName(target)==App &&
+                String.Equals(Path.GetDirectoryName(target),start,StringComparison.OrdinalIgnoreCase) &&
+                String.Equals(Path.GetDirectoryName(start),Path.GetDirectoryName(dir),StringComparison.OrdinalIgnoreCase);
+            if(!mine && !sibling || !String.IsNullOrEmpty(item.Arguments))
                 throw new IOException("An unrelated shortcut already uses this name.");
-            if(action=="remove")File.Delete(link);
-        }else{
+            if(sibling && action=="verify")throw new IOException("The shortcut opens another version. Choose Repair.");
+            if(mine && action=="remove")File.Delete(link);
+        }
+        if(!mine && action=="install"){
             item.TargetPath=exe;item.WorkingDirectory=dir;item.IconLocation=exe+",0";item.Save();
         }
     }
@@ -137,7 +144,7 @@ public static class Maintenance {
             BackColor=Color.FromArgb(250,249,244),ForeColor=Ink,StartPosition=FormStartPosition.CenterScreen,
             FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,AutoScaleMode=AutoScaleMode.Dpi,
             Icon=Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
-        var badge=new Label{Text="  Version 0.18.0 for Windows  ",AutoSize=true,Left=32,Top=30,
+        var badge=new Label{Text="  Version 0.18.1 for Windows  ",AutoSize=true,Left=32,Top=30,
             Padding=new Padding(0,5,0,5),Font=new Font("Segoe UI",10,FontStyle.Regular),BackColor=Hush,ForeColor=Ink};
         var heading=new Label{Text="Blot",AutoSize=true,Left=26,Top=66,Font=new Font("Segoe UI",28,FontStyle.Bold)};
         var info=new Label{Left=33,Top=131,Width=526,Height=62,Font=new Font("Segoe UI",11),
@@ -197,7 +204,7 @@ public static class Maintenance {
         using(var gate=new System.Threading.Mutex(false,@"Local\QuantumWalletSetup071")){
             try{if(!gate.WaitOne(0))return 1;}catch(System.Threading.AbandonedMutexException){}
             try{
-                Application.Run(Window(Path.Combine(home,"Programs","Blot","0.18.0.0"),menu));
+                Application.Run(Window(Path.Combine(home,"Programs","Blot","0.18.1.0"),menu));
             }finally{gate.ReleaseMutex();}
         }
         return 0;

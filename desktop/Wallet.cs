@@ -16,7 +16,7 @@ using System.Text;
 using System.Security.Cryptography;
 using Microsoft.Win32;
 using Obj=System.Collections.Generic.Dictionary<string,object>;
-[assembly:System.Reflection.AssemblyVersion("0.18.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.18.1.0")]
 [assembly:System.Reflection.AssemblyTitle("Blot")]
 sealed partial class Wallet:Window {
  const string IndexDigest="INDEX_DIGEST";

@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {ethers as E} from "ethers";
 import {T,tokenABI} from "./common.mjs";
-import {scan as scanStrict,checkedEvent as checkStrict,parseMoves} from "./inbox.mjs";
+import {scan as scanStrict,checkedEvent as checkStrict,confirmed,parseMoves} from "./inbox.mjs";
 import {storage} from "./private-journal.mjs";
 import {archiveRPC,historyRPC,tag} from "./policy.mjs";
 
@@ -237,4 +237,15 @@ test("large snapshot tail uses bounded filters and independently anchored unequa
  await assert.rejects(run(r=>{if(r.length===5)r[0].result.hash=E.ZeroHash}),/conflict/);
  await assert.rejects(run(r=>{if(r.length===5)r[2].result=[makeLog()]}));
  await assert.rejects(run(r=>{if(r.length===5)r[1].result=[makeLog()]}),/conflict/);
+});
+test("a payment is checked on the next independent pair, unless a source disagrees",async()=>{
+ const row=parseMoves([makeLog()],4096,4096)[0],calls=[],good=(operator,...rest)=>Object.assign(node(...rest),{operator});
+ const gone=(operator,code)=>({operator,async send(){throw Object.assign(Error("network"),{code})}});
+ const bnb=good("bnb"),backup=good("pinax",[makeLog()],calls),never=()=>({operator:"onfinality",send(){assert.fail("asked too many sources")}});
+ for(const code of ["H0S200_4444","H2S429_empty",undefined])
+  assert.deepEqual(await confirmed([[bnb,gone("publicnode",code)],[bnb,backup],[bnb,never()]],bob,[row]),[row]);
+ assert.equal(calls.length,12);
+ await assert.rejects(confirmed([[bnb,good("publicnode",[makeLog(7)])],[bnb,never()]],bob,[row]),{name:"AssertionError"});
+ await assert.rejects(confirmed([[bnb,gone("publicnode","a")],[bnb,gone("pinax","b")]],bob,[row]),{code:"b"});
+ await assert.rejects(confirmed([[bnb,good("bnb")]],bob,[row]),/independent/);
 });

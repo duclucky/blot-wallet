@@ -116,7 +116,7 @@ dependencies = [
 
 [[package]]
 name = "blot-core"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "argon2",
  "bip39",

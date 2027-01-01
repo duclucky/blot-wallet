@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 
-const VERSION="0.18.0";
+const VERSION="0.18.1";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const at=(...p)=>path.join(root,...p),out=(...p)=>at("out",...p);
 fs.mkdirSync(out(),{recursive:true});
@@ -110,12 +110,15 @@ function core(){
   const env={...process.env,CARGO_TARGET_DIR:out("target")};
   // Keep the builder's folders and user name out of the program.
   const cargoHome=path.resolve(env.CARGO_HOME??path.join(os.homedir(),".cargo"));
-  env.CARGO_ENCODED_RUSTFLAGS=[[os.homedir(),"home"],[cargoHome,"cargo"],[root,"blot"]].map(([from,to])=>"--remap-path-prefix="+from+"="+to).join("\x1f");
+  env.CARGO_ENCODED_RUSTFLAGS=[[os.homedir(),"home"],[cargoHome,"cargo"],[root,"blot"]].map(([from,to])=>"--remap-path-prefix="+from+"="+to)
+    // A new Windows has no Visual C++ runtime, so the core carries its own.
+    .concat("-Ctarget-feature=+crt-static").join("\x1f");
   const cargo=[path.join(os.homedir(),".cargo/bin/cargo.exe"),"cargo"].find(p=>p==="cargo"||fs.existsSync(p));
   const flags=["--release","--locked"];
   run(cargo,["test",...flags],{cwd:at("core"),env});
   run(cargo,["build",...flags],{cwd:at("core"),env});
   const exe=fs.readFileSync(out("target/release/blot-core.exe"));
+  need(!/(vcruntime|msvcp)\d+[_\d]*\.dll/i.test(exe.toString("latin1")),"The core needs a runtime that a new Windows does not have");
   for(const folder of [os.homedir(),root])need(!exe.toString("latin1").toLowerCase().includes(folder.toLowerCase()),"The core names a folder on this computer");
   for(const file of walk(out("bin")))need(!fs.readFileSync(file).toString("latin1").toLowerCase().includes(os.homedir().toLowerCase()),rel(out("bin"),file)+" names a folder on this computer");
   for(const file of walk(out("bin")))need(exe.includes(hash(fs.readFileSync(file),"sha3-256")),"The core does not pin "+rel(out("bin"),file));
