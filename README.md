@@ -43,7 +43,7 @@ npm test
 | Account factory | [`0x58976edAe66B251557E9537F4C915f4afaCbA54c`](https://testnet.bscscan.com/address/0x58976edAe66B251557E9537F4C915f4afaCbA54c) |
 | Account code | [`0x61309e0650427CE2e2085f5C52Bf7BbeaF2AB582`](https://testnet.bscscan.com/address/0x61309e0650427CE2e2085f5C52Bf7BbeaF2AB582) |
 | cUSDCMock, Zama's confidential token | [`0xbD875FBC6048461f703691793049Da082CeF9e78`](https://testnet.bscscan.com/address/0xbD875FBC6048461f703691793049Da082CeF9e78) |
-| Totals and minimums for proof links, `Statement` | `0x3C5543eBCb5F0A5fC2D209d8D386c1fdCA108E91`, **not deployed yet**. Until it is, only links for one payment work. |
+| Totals and minimums for proof links, `Statement` | `0x3C5543eBCb5F0A5fC2D209d8D386c1fdCA108E91`, **not deployed yet**. Until it is, the app only makes links for one payment. That path is tested up to the review screen. Nobody has made a real one yet. |
 
 `node contracts/compile.mjs` compiles the contracts and checks that the account and `Statement` match the code hashes the wallet pins.
 
