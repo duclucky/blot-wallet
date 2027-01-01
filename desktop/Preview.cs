@@ -107,6 +107,20 @@ sealed partial class Wallet {
         add("30-words",()=>{var list=new System.Collections.ArrayList();for(int i=1;i<=24;i++)list.Add("sample"+i);w.ShowWords(list);});
         add("31-contact-edit",()=>w.Contacts("","",w.Activity,SamplePeer.ToLowerInvariant()));
         add("32-request",()=>w.ReceivePage(SampleCode(),"12.00"));
+        Func<int,bool,Obj> paid=(n,own)=>new Obj{{"block",151700453L-n*61000L},{"index",(long)n},{"hash","0x"+n.ToString("x64")},{"canonical",SampleHash},
+            {"from",own?SampleSelf:n==1?SamplePeer:"0x"+(n*7919+0x51a0).ToString("x8")+"8f3365e8a17d0c6f2b94a5583e0c1d9e"},{"to",own?SamplePeer:SampleSelf},{"handle","0x"+(n+160).ToString("x64")}};
+        Func<string,string,string,int,Obj> proof=(form,floor,shown,n)=>{
+            var some=new System.Collections.ArrayList();for(int i=1;i<=n;i++)some.Add(paid(i,false));
+            return new Obj{{"kind","prove"},{"form",form},{"floor",floor},{"shown",shown},{"payments",some},{"cap","225000000000000"},{"fee","42000000000000"},{"hash",SampleHash},{"block","151700453"},{"nonce","4"},{"pending",false},{"resume",false},{"paid",false},
+                {"link","https://blot-wallet.pages.dev/proof#AQJkc2FtcGxlb25seXNhbXBsZW9ubHlzYW1wbGVvbmx5"},{"expires",DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()+180000}};
+        };
+        Action keep=()=>w.ledger=new Ledger{account=SampleSelf,rows=new List<Obj>{paid(1,false),paid(2,false),paid(3,true),paid(4,false),paid(5,false)},windows=new List<BlockWindow>()};
+        add("35-proof-one",()=>{keep();w.ProofPage(w.ledger.rows[0]);});
+        add("36-proof-least",()=>{keep();w.ProofPage(null,"least",false,"1200");});
+        add("37-proof-review",()=>w.ProofReview(proof("total","0","2450500000",3),w.Activity));
+        add("38-proof-yes",()=>w.ProofReview(proof("least","1200000000","1",3),w.Activity));
+        add("39-proof-link",()=>w.ProofLink(proof("least","1200000000","1",3),""));
+        add("40-proof-links",()=>w.ShowProofs(new Obj{{"rows",new System.Collections.ArrayList{proof("least","1200000000","1",3),proof("one","0","4500000",1)}}}));
         int failed=0;
         foreach(var size in new[]{new Size(1200,760),new Size(980,575)})foreach(var item in pages){
             try{

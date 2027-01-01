@@ -71,6 +71,10 @@ export async function scan(pair,account,cursor=0,previous="",older=0,width=512,l
   if(prior && (prior.height!==cursor || prior.hash!==previous))throw Error("reorg");
   return {from,to,top,anchor:end.hash,sources:pair.map(p=>p.operator),rows:rows.filter(x=>x.to===account||x.from===account)};
 }
+// Some regions of a provider drop receipts within hours and answer null.
+// That source cannot confirm the payment, so another independent one is asked.
+export const dropped=(reply,items,method)=>[reply].flat().some(m=>m?.result===null&&
+  (items?items.find(x=>x.id===m.id)?.method:method)==="eth_getTransactionReceipt");
 export async function checkedEvent(pair,account,row){
   independent(pair);
   assert(Number.isSafeInteger(row.block)&&row.block>0);
@@ -87,6 +91,37 @@ export async function checkedEvent(pair,account,row){
     assert(entry.canonical===block.hash && entry.hash===row.hash && (entry.to===account||entry.from===account));
     return entry;
   }));
+  assert.deepEqual(results[0],results[1],"conflict");
+  return results[0];
+}
+// Several payments at once, with the same checks as one. One batch per operator.
+export async function checkedEvents(pair,account,rows){
+  independent(pair);
+  assert(rows.length>0 && rows.length<=10);
+  assert.equal(new Set(rows.map(x=>digest(x.hash)+":"+x.index)).size,rows.length);
+  assert(rows.every(x=>Number.isSafeInteger(x.block) && x.block>0));
+  const results=await parallel(pair,async node=>{
+    const found=[];
+    for(let start=0;start<rows.length;start+=9){
+      const part=rows.slice(start,start+9),body=[];
+      const add=(method,...params)=>body.push({jsonrpc:"2.0",id:body.length+1,method,params});
+      add("eth_chainId");add("eth_getBlockByNumber","finalized",false);
+      for(const x of part){add("eth_getTransactionReceipt",digest(x.hash));add("eth_getBlockByNumber",E.toQuantity(x.block),false);}
+      const [chain,head,...data]=await batch(node,body);
+      assert(number(chain)===97);
+      for(const [i,x] of part.entries()){
+        const [receipt,block]=data.slice(2*i,2*i+2);
+        assert(number(block.number)===x.block && number(head.number)>=x.block && digest(block.hash)===x.canonical);
+        assert(number(receipt.status)===1 && digest(receipt.blockHash)===x.canonical && digest(receipt.transactionHash)===x.hash);
+        const hits=receipt.logs.filter(l=>number(l.logIndex)===x.index);
+        assert(hits.length===1);
+        const [entry]=parseMoves(hits,x.block,x.block);
+        assert(entry.canonical===x.canonical && entry.hash===x.hash && (entry.to===account || entry.from===account));
+        found.push(entry);
+      }
+    }
+    return found;
+  });
   assert.deepEqual(results[0],results[1],"conflict");
   return results[0];
 }

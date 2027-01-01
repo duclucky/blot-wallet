@@ -75,7 +75,7 @@ for (;;) {
       delete task.journalKey;
     }
     engine ??= (await import("./engine.mjs")).session(ask, mark);
-    const answer = ["assetReview","review","verify","balance","prepareRead","detail"].includes(task.action)
+    const answer = ["assetReview","proveReview","review","verify","balance","prepareRead","detail"].includes(task.action)
       ? await scoped(() => engine(task), mark)
       : await engine(task);
     emit({ answer });
@@ -102,6 +102,7 @@ for (;;) {
       "gas",
       "reverted",
       "consent",
+      "statement",
     ];
     const failure = task.action==="scan" && /S429_/.test(String(e.code)) ? "throttled" :
       task.action==="scan" && e.name==="AssertionError" ? "conflict" :

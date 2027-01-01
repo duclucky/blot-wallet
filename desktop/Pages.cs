@@ -19,6 +19,7 @@ sealed partial class Wallet {
         case "assetLog":return "Opening asset history";
         case "assetReview":return "Checking amount and fees";
         case "assetSend":return "Waiting for confirmation";
+        case "proveReview":return "Checking payments";
         case "findUnwrap":return "Verifying payout";
         case "connect": return "Connecting privately";
         case "review": return "Checking payment details";
@@ -162,7 +163,7 @@ sealed partial class Wallet {
  void Activity() {
     Go("activity");StartPage("","");
     var chain=PaymentPane("Activity");
-    var tools=Small(ButtonFor("recover","Check latest transfer",Recover),ButtonFor("contacts","Contacts",()=>Contacts("","",Activity)));
+    var tools=Small(ButtonFor("recover","Check latest transfer",Recover),ButtonFor("contacts","Contacts",()=>Contacts("","",Activity)),ButtonFor("proofs","Proof links",Proofs));
     tools.VerticalAlignment=VerticalAlignment.Center;
     Add(Between(chain,tools));
     var all=new StackPanel();Add(all);WatchInbox(true,all);

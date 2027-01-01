@@ -16,7 +16,7 @@ using System.Text;
 using System.Security.Cryptography;
 using Microsoft.Win32;
 using Obj=System.Collections.Generic.Dictionary<string,object>;
-[assembly:System.Reflection.AssemblyVersion("0.17.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.18.0.0")]
 [assembly:System.Reflection.AssemblyTitle("Blot")]
 sealed partial class Wallet:Window {
  const string IndexDigest="INDEX_DIGEST";
@@ -166,6 +166,7 @@ sealed partial class Wallet:Window {
      case "sponsor":return "Insufficient tBNB. Open Settings, Network fees to see how much to add.";
      case "credit":return "Your fee credit does not cover the withdrawal reserve.";
      case "creditPending":return "Check the pending withdrawal in Network fees first.";
+     case "statement":return "Totals and minimums are not open on BSC Testnet yet. You can show one payment now.";
      case "bundler":return "The delivery service is unavailable. Check Activity before trying again.";
      case "gas":return "Current network fees exceed the limit. Please try again later.";
      case "expired":case "changed":return "Transfer changed or expired. Review again.";
@@ -180,7 +181,7 @@ sealed partial class Wallet:Window {
  }
  async Task Pay(string action,Obj req,Action<Obj> done,bool uncertain=false,string currentPassword=null,Action<string> rejected=null){
     if(busy || ExpireSession() || account=="")return;
-    if(action=="assetReview" || action=="assetSend" || action=="submit" || action=="withdraw" || action=="review" || action=="balance")ForgetBalance();
+    if(action=="assetReview" || action=="proveReview" || action=="assetSend" || action=="submit" || action=="withdraw" || action=="review" || action=="balance")ForgetBalance();
     int requestedAt=privacyEpoch;
     // The core starts a new lease only after authentication. Never extend the
     // visible session on a rejected password or while the request is pending.
@@ -200,7 +201,7 @@ sealed partial class Wallet:Window {
             var reason=Str(r,"failure");
             if(reason=="rejected" || reason=="cancelled" || reason=="superseded"){Account();NotifyAfterActivity(ErrorText(reason));return;}
             if(rejected!=null){rejected(reason);return;}
-            if(reason=="inactive" && (action=="balance" || action=="detail" || action=="review")){ActivatePage();return;}
+            if(reason=="inactive" && (action=="balance" || action=="detail" || action=="review" || action=="proveReview")){ActivatePage();return;}
             if(action=="activate"){Notice(reason=="sponsor"?"Activation requires 0.000076 tBNB available. Check Network fees.":"Activation not verified. Check status in Settings before trying again.",true);return;}
             if(action=="checkCredit" || action=="withdraw"){
                 if(action=="withdraw")CreditPending();else Notice("No verified withdrawal yet. Check Network fees later.",true);

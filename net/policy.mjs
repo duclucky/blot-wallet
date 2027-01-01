@@ -32,7 +32,7 @@ export function tag(url, method, body) {
     if(Array.isArray(r)){
       if(!r.length || r.length>20)throw Error("history batch size");
       return r.map((entry,i)=>{
-        if(entry?.id!==i+1 || entry.jsonrpc!=="2.0" || !["eth_chainId","eth_getBlockByNumber","eth_getLogs"].includes(entry.method))
+        if(entry?.id!==i+1 || entry.jsonrpc!=="2.0" || !["eth_chainId","eth_getBlockByNumber","eth_getLogs","eth_getTransactionReceipt"].includes(entry.method))
           throw Error("history batch item");
         return tag(url,method,JSON.stringify(entry));
       }).join("+");

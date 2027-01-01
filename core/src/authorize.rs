@@ -8,6 +8,9 @@ pub const PM: &str = "0x7c562F28922582387feb51cfe4A4771A232BdB18";
 pub const EP: &str = "4337084D9E255Ff0702461CF8895CE9E3b5Ff108";
 pub const SELF_TOKEN: &str = "0x595437f3C7a8AAdd0579f955561917632077b185";
 const TOKEN: &str = "bD875FBC6048461f703691793049Da082CeF9e78";
+const ACL: &str = "9Adac873Ae2f737AF011f0778305Cff0B220ac36";
+// contracts/Statement.sol. The address follows from the code itself.
+const STATEMENT: &str = "3C5543eBCb5F0A5fC2D209d8D386c1fdCA108E91";
 const VERIFY: &str = "5D8BD78e2ea6bbE41f26dFe9fdaEAa349e077478";
 fn hash(bytes: impl AsRef<[u8]>) -> Word {
     Keccak256::digest(bytes).into()
@@ -145,6 +148,7 @@ impl Operation {
         if owner_only && !matches!(r["kind"].as_str(), Some("shield" | "unshield" | "finalize")) {
             return None;
         }
+        if r["kind"]=="prove" {return Self::proof(r,owner,sender)}
         let token=addr(if owner_only { SELF_TOKEN } else { TOKEN })?;
         let usd=addr("F468c93b4F9c5Fc72698d0674B7C5c61ceD124DC")?;
         let units=r["units"].as_str()?.parse::<u128>().ok()?;
@@ -192,6 +196,33 @@ impl Operation {
             op.head[4][8..16].copy_from_slice(&500000u64.to_be_bytes());
         }
         Some(op)
+    }
+    // Opens one fact about this account's own payments to the reader named in the
+    // review. Only the access list and the pinned statement contract are called.
+    fn proof(r:&Value,owner:Word,sender:Word)->Option<Self>{
+        let me=vault::predict(&owner);
+        let viewer=r["viewer"].as_str()?;
+        let reader=addr(viewer)?;
+        let floor=r["floor"].as_str()?.parse::<u64>().ok()?;
+        let rows=r["payments"].as_array()?;
+        let parts=rows.iter().map(|x|crate::proof::word(&x["handle"])).collect::<Option<Vec<_>>>()?;
+        if r["sender"]!=me || r["to"]!=me || r["units"]!="0" || r["chain"]!=97 || r["cap"]!="225000000000000" ||
+            r["active"]!=true || !r["ownerOnly"].is_null() || r["sponsored"]==true || r["floor"]!=floor.to_string() ||
+            !crate::payments::valid_recipient(viewer,&me) || viewer.eq_ignore_ascii_case(&format!("0x{STATEMENT}")) ||
+            parts.is_empty() || parts.len()>10 || parts[0]==word(0) || parts.windows(2).any(|w|w[0]>=w[1]) {return None}
+        let (acl,statement,zero)=(addr(ACL)?,addr(STATEMENT)?,word(0));
+        let mut calls=Vec::new();
+        let list=[&[word(parts.len() as u64)][..],&parts].concat().concat();
+        match (r["form"].as_str()?,floor) {
+            ("one",0) if parts.len()==1 =>calls.push((acl,zero,call("allow(bytes32,address)",&[parts[0],reader].concat()))),
+            ("total",0) =>calls.push((statement,zero,call("total(bytes32[],address)",&[[word(64),reader].concat(),list].concat()))),
+            ("least",1..) =>calls.push((statement,zero,call("atLeast(bytes32[],uint128,address)",&[[word(96),word(floor),reader].concat(),list].concat()))),
+            _=>return None
+        }
+        if r["form"]!="one" {
+            calls.splice(0..0,parts.iter().map(|h|(acl,zero,call("allowTransient(bytes32,address)",&[*h,statement].concat()))));
+        }
+        Some(Self::batch(r,owner,sender,calls)?.self_paid(false))
     }
     fn batch(review:&Value,owner:Word,sender:Word,calls:Vec<(Word,Word,Vec<u8>)>)->Option<Self>{
         let len=calls.len() as u64;
@@ -482,4 +513,28 @@ fn test_money_matches_the_engine_and_is_one_fixed_amount(){
         let mut bad=plan(true);bad[key]=value;
         assert!(digest(&bad).is_none(),"{key}");
     }
+}
+
+#[test]
+fn proofs_match_the_engine_and_open_only_the_named_fact(){
+    use serde_json::json;
+    let owner=[0x12;32];let me=vault::predict(&owner);
+    let pay=|n:u8|json!({"hash":format!("0x{}",hex::encode([n;32])),"index":n,"handle":format!("0x{}",hex::encode([160+n;32]))});
+    let plan=|form:&str,floor:&str,payments:Vec<Value>|json!({"sender":me,"kind":"prove","to":me,"units":"0","form":form,"floor":floor,
+        "viewer":format!("0x{}","33".repeat(20)),"payments":payments,"active":true,"nonce":"7","chain":97,"cap":"225000000000000"});
+    let digest=|v:&Value|Operation::asset(v,owner).and_then(|op|op.digest()).map(hex::encode);
+    // Independent references from net/prove.test.mjs, built there with ethers.
+    assert_eq!(digest(&plan("one","0",vec![pay(1)])).unwrap(),"40aba666e8167faaff912ce38f205a766b47a23cadff48b289e4717d674a124b");
+    assert_eq!(digest(&plan("total","0",vec![pay(1),pay(2)])).unwrap(),"b583405788e7aee4387fc56de0494b650faae3570a4057c0c6cc50f621dfe3cf");
+    let good=plan("least","5000000",vec![pay(1),pay(2)]);
+    assert_eq!(digest(&good).unwrap(),"9a6440af8c63fd5177ef557a2b287b44e3555bd3526a552b07dc40bc6c68119d");
+    for (key,value) in [("viewer",json!(me)),("viewer",json!(format!("0x{}","00".repeat(20)))),("viewer",json!(format!("0x{STATEMENT}"))),
+        ("viewer",json!(format!("0x{ACL}"))),("floor",json!("0")),("floor",json!("05")),("form",json!("total")),("form",json!("one")),("form",json!("all")),
+        ("payments",json!([])),("payments",json!([pay(2),pay(1)])),("payments",json!([pay(1),pay(1)])),("payments",json!((1..12).map(pay).collect::<Vec<_>>())),
+        ("active",json!(false)),("units",json!("1")),("cap",json!("1")),("chain",json!(56)),("to",json!(format!("0x{}","33".repeat(20)))),
+        ("sender",json!(format!("0x{}","33".repeat(20)))),("ownerOnly",json!(false)),("sponsored",json!(true))] {
+        let mut bad=good.clone();bad[key]=value;
+        assert!(digest(&bad).is_none(),"{key}");
+    }
+    assert!(Operation::asset(&good,[0x13;32]).is_none());
 }

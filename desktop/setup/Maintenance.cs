@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 [assembly:AssemblyTitle("Blot Setup")]
-[assembly:AssemblyVersion("0.17.0.0")]
+[assembly:AssemblyVersion("0.18.0.0")]
 
 public static class Maintenance {
     const string Title="Blot";
@@ -137,7 +137,7 @@ public static class Maintenance {
             BackColor=Color.FromArgb(250,249,244),ForeColor=Ink,StartPosition=FormStartPosition.CenterScreen,
             FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,AutoScaleMode=AutoScaleMode.Dpi,
             Icon=Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
-        var badge=new Label{Text="  Version 0.17.0 for Windows  ",AutoSize=true,Left=32,Top=30,
+        var badge=new Label{Text="  Version 0.18.0 for Windows  ",AutoSize=true,Left=32,Top=30,
             Padding=new Padding(0,5,0,5),Font=new Font("Segoe UI",10,FontStyle.Regular),BackColor=Hush,ForeColor=Ink};
         var heading=new Label{Text="Blot",AutoSize=true,Left=26,Top=66,Font=new Font("Segoe UI",28,FontStyle.Bold)};
         var info=new Label{Left=33,Top=131,Width=526,Height=62,Font=new Font("Segoe UI",11),
@@ -197,7 +197,7 @@ public static class Maintenance {
         using(var gate=new System.Threading.Mutex(false,@"Local\QuantumWalletSetup071")){
             try{if(!gate.WaitOne(0))return 1;}catch(System.Threading.AbandonedMutexException){}
             try{
-                Application.Run(Window(Path.Combine(home,"Programs","Blot","0.17.0.0"),menu));
+                Application.Run(Window(Path.Combine(home,"Programs","Blot","0.18.0.0"),menu));
             }finally{gate.ReleaseMutex();}
         }
         return 0;

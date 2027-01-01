@@ -5,6 +5,7 @@ import * as X from "./common.mjs";
 import {initCode,impl,factory} from "./factory.mjs";
 import {selfPaid,price,settlementLimit,feeMode} from "./bundler.mjs";
 import {parseUnits,recipient,cap} from "./rules.mjs";
+import {proveCalls,checkProof} from "./prove.mjs";
 
 import {ownerToken} from "./owner-deployment.mjs";
 export function wrapperFor(r){
@@ -47,6 +48,14 @@ export const assetCap=r=>feeMode(r)==="settlement"?String(price*settlementLimit)
 export function assetOperation(r,owner){
  assert(r.chain===97&&r.cap===assetCap(r)&&typeof r.active==="boolean"&&/^\d+$/.test(r.nonce)&&(r.active||r.nonce==="0"));
  const {sender,units,to,kind}=r;
+ const seal=calls=>{
+  const data=new E.Interface(X.walletABI).encodeFunctionData("execute",[X.mode,E.AbiCoder.defaultAbiCoder().encode([X.batch],[calls])]);
+  return selfPaid({...X.unsigned(sender,data),nonce:r.nonce,initCode:initCode(owner,r.active)},feeMode(r));
+ };
+ if(kind==="prove"){
+  assert(r.active&&to===sender&&units==="0"&&r.ownerOnly===undefined);
+  return seal(proveCalls(r));
+ }
  assert(/^[1-9]\d*$/.test(units) && BigInt(units)< (kind==="bnb"?1n<<128n:1n<<64n));
  const token=wrapperFor(r);
  const calls=[];
@@ -71,8 +80,7 @@ export function assetOperation(r,owner){
   }
   default:throw Error("changed");
  }
- const data=new E.Interface(X.walletABI).encodeFunctionData("execute",[X.mode,E.AbiCoder.defaultAbiCoder().encode([X.batch],[calls])]);
- return selfPaid({...X.unsigned(sender,data),nonce:r.nonce,initCode:initCode(owner,r.active)},feeMode(r));
+ return seal(calls);
 }
 export function checkReserve(r,funds){
  const fee=BigInt(assetCap(r))*(r.kind==="unshield"?2n:1n);
@@ -102,6 +110,7 @@ export function finalizedAmount(logs,sender,handle,token=X.T){
  return String(row.cleartextAmount);
 }
 export function checkAssetLogs(logs,j){
+ if(j.kind==="prove")return checkProof(logs,j);
  const token=wrapperFor(j),amount=BigInt(j.units);
  const transfers=events(logs,usd,X.U,"Transfer");
  const moves=events(logs,new E.Interface(X.tokenABI),token,"ConfidentialTransfer");

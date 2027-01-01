@@ -45,7 +45,7 @@ fn matches_challenge(action: &str, kind: &str, request: &str, expected: &str) ->
     match (action, kind) {
         ("assetSend","asset") | ("withdraw","withdrawal") | ("submit", "operation") => request == expected,
         ("release", "cancel") => true,
-        ("balance" | "assetReview" | "review" | "verify" | "prepareRead" | "detail", "permit") => true,
+        ("balance" | "assetReview" | "proveReview" | "review" | "verify" | "prepareRead" | "detail", "permit") => true,
         _ => false,
     }
 }
@@ -81,10 +81,13 @@ pub(crate) fn valid_recipient(to: &str, sender: &str) -> bool {
             || vault::checksum(&bytes) == to)
 }
 fn asset_amount(raw:&str,scale:usize,units:&Value)->bool {
+    amount(raw,scale).is_some_and(|n|units==&n.to_string())
+}
+pub(crate) fn amount(raw:&str,scale:usize)->Option<u128> {
     let (whole,frac)=raw.split_once('.').unwrap_or((raw,""));
     if whole.is_empty() || whole.len()>38 || raw.ends_with('.') || frac.len()>scale ||
-        (whole.starts_with('0') && whole.len()>1) || !whole.bytes().chain(frac.bytes()).all(|c|c.is_ascii_digit()){return false}
-    format!("{whole}{frac:0<scale$}").parse::<u128>().is_ok_and(|n|n>0 && units==&n.to_string())
+        (whole.starts_with('0') && whole.len()>1) || !whole.bytes().chain(frac.bytes()).all(|c|c.is_ascii_digit()){return None}
+    format!("{whole}{frac:0<scale$}").parse::<u128>().ok().filter(|n|*n>0)
 }
 fn live_review(v: &Value) -> bool {
     let Ok(now) = SystemTime::now().duration_since(UNIX_EPOCH) else {
@@ -263,6 +266,29 @@ impl Pipe {
                     v["digest"]!=format!("0x{}",hex::encode(expected)){return Err("Asset details changed.".into())}
                 self.review=Some((v.clone(),Instant::now()));
             }
+            // The answer holds only what was asked, for the reader this wallet derived.
+            // An existing proof needs no signature and gives its link again.
+            if action=="proveReview" {
+                let v=&e["answer"];
+                if !crate::proof::same(req,v) || v["sender"]!=self.address {return Err("Proof details changed.".into())}
+                if v["existing"]==true {
+                    let mut again=e.clone();
+                    again["answer"]["link"]=json!(state.bound(start,|s|crate::proof::link(s,v,&v["hash"]).ok_or("This proof link cannot be rebuilt."))?);
+                    return Ok(again);
+                }
+                let expected=state.bound(start,|s|{
+                    authorize::Operation::asset(v,vault::key_hash(s)).and_then(|op|op.digest()).ok_or("Invalid proof intent.")
+                })?;
+                if !live_review(v) || v["digest"]!=format!("0x{}",hex::encode(expected)) {return Err("Proof details changed.".into())}
+                self.review=Some((v.clone(),Instant::now()));
+            }
+            if action=="assetSend" && req["review"]["kind"]=="prove" {
+                let mut done=e.clone();
+                let v=&req["review"];
+                if done["answer"]["kind"]!="prove" {return Err("Unexpected receipt.".into())}
+                done["answer"]["link"]=json!(state.bound(start,|s|crate::proof::link(s,v,&done["answer"]["hash"]).ok_or("Open this link from Proof links."))?);
+                return Ok(done);
+            }
             if action=="creditReview" {
                 let r=&e["answer"];
                 let expected=state.bound(start,|s|{
@@ -334,7 +360,7 @@ fn execute(state: &Session, link: &Link, mut req: Value, passive: bool) -> Reply
     if !matches!(
         action,
         "review" | "autoProof" | "autoFinish"
-            | "submit" | "assetReview" | "assetSend" | "assets" | "assetLog" | "assetCheck" | "findUnwrap"
+            | "submit" | "assetReview" | "proveReview" | "assetSend" | "assets" | "assetLog" | "assetCheck" | "findUnwrap"
             | "recover"
             | "verify"
             | "prepareRead"
@@ -349,6 +375,10 @@ fn execute(state: &Session, link: &Link, mut req: Value, passive: bool) -> Reply
         return Err("Invalid payment action".into());
     }
 
+    // Conversions and proofs have separate reviews. Neither can pass as the other.
+    if action=="assetReview" && req["kind"]=="prove" {
+        return Err("Invalid payment action".into());
+    }
     // The UI does not choose the settlement policy. Only the local grant
     // can supply continuation metadata for an automatic payout.
     if action=="assetReview" && req["kind"]=="unshield" {
@@ -381,6 +411,10 @@ fn execute(state: &Session, link: &Link, mut req: Value, passive: bool) -> Reply
         return Err("Personal fees only. Prepare a new transfer.".into());
     }
     if !req["sponsor"].is_null(){return Err("Unexpected fee account.".into());}
+    if action == "proveReview" {
+        state.bound(start, |s| crate::proof::request(s, &mut req))?;
+    }
+    let action = req["action"].as_str().ok_or("Missing payment action")?;
     let connecting = action == "connect";
     if !connecting {
         req["journalKey"] = json!(state.bound(start, |s| Ok(hex::encode(&crate::activity::key(s)[..])))?);

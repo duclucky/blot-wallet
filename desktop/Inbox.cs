@@ -39,7 +39,9 @@ sealed partial class Wallet {
             return last-floor+1-windows.Sum(w=>w.end-w.start+1);
         }
         public void Restore(){
-            if(snapshotThrough!=0 && (floor!=TokenStart || snapshotThrough<TokenStart || snapshotThrough>last || first!=floor))
+            // The packaged part must stay whole. Blocks after it may have a gap that is still being filled.
+            if(snapshotThrough!=0 && (floor!=TokenStart || snapshotThrough<TokenStart || snapshotThrough>last ||
+                windows==null || windows.Count==0 || windows[0].start!=floor || windows[0].end<snapshotThrough))
                 throw new InvalidDataException();
             if(batchWidth!=0 && !new[]{625,1250,2500,5000,10000,20000,40000,80000}.Contains(batchWidth))
                 throw new InvalidDataException();
@@ -80,6 +82,8 @@ sealed partial class Wallet {
     Ledger ledger;
     // Keep prior coverage available to older installs, but never grant it dual-source status.
     string VerifiedPath(){return InboxPath()+".dual";}
+    // Versions before 0.18 cannot read a gap, so they keep their own ".quick" file.
+    string RecentPath(){return InboxPath()+".recent";}
     string InboxPath(){
         using(var h=SHA256.Create()){
             var name=BitConverter.ToString(h.ComputeHash(Encoding.ASCII.GetBytes("97/"+account))).Replace("-","");
@@ -92,7 +96,10 @@ sealed partial class Wallet {
         // A direct rebuild takes precedence, even if it was paused part-way.
         var path=VerifiedPath();
         bool quick=!File.Exists(path);
-        if(quick)path=InboxPath()+".quick";
+        if(quick){
+            path=RecentPath();
+            if(!File.Exists(path))path=InboxPath()+".quick";
+        }
         if(!File.Exists(path)){
             ledger=LocalSnapshot(account);
             return;
@@ -124,7 +131,7 @@ sealed partial class Wallet {
             rows.OrderByDescending(x=>Convert.ToInt64(x["block"])).ThenByDescending(x=>Convert.ToInt32(x["index"])).ToList()));
     }
     void SaveLedger(Ledger next){
-        var path=next.snapshotThrough!=0?InboxPath()+".quick":VerifiedPath();
+        var path=next.snapshotThrough!=0?RecentPath():VerifiedPath();
         Directory.CreateDirectory(Path.GetDirectoryName(path));
         var temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
         var data=Encoding.UTF8.GetBytes(codec.Serialize(next));
@@ -258,12 +265,15 @@ sealed partial class Wallet {
         }
     }
     void ClearInbox(){
-        repairWidth=10000;contacts=null;ledger=null;autoConnect=connectPending=liveInbox=autoBalance=unread=false;
+        repairWidth=10000;widest=80000;contacts=null;ledger=null;autoConnect=connectPending=liveInbox=autoBalance=unread=false;
         ForgetBalance();passive=null;passiveLabel=syncMessage="";redraw=null;syncLine=null;
     }
-    int repairWidth=10000;
+    // Recent blocks hold many transfers. A page of 40,000 of them stalls in the mixnet.
+    const int RecentPage=20000;
+    int repairWidth=10000,widest=80000;
     void ReduceWidth(int width){
-        repairWidth=Math.Max(625,width/2);
+        // Do not grow back to a size that just failed.
+        widest=repairWidth=Math.Max(625,width/2);
         ledger.batchWidth=repairWidth;
         SaveLedger(ledger);
     }
@@ -272,6 +282,11 @@ sealed partial class Wallet {
         scanAt=liveTime.Elapsed.TotalSeconds+20;
         SyncText("Sync stopped. Completed blocks are saved.");
         if(redraw!=null)redraw();
+    }
+    bool LongBreak(){
+        // The file time only decides the order of the work, never what counts as checked.
+        var path=ledger.snapshotThrough!=0?RecentPath():VerifiedPath();
+        return !File.Exists(path) || (DateTime.UtcNow-File.GetLastWriteTimeUtc(path)).TotalHours>1;
     }
     async void Scan(bool older,bool latest=false,bool automatic=false,bool full=false){
         if(scanning || account=="" || ExpireSession())return;
@@ -285,8 +300,11 @@ sealed partial class Wallet {
                 if(full){
                     preview=ledger;
                     ledger=new Ledger{account=account,rows=new List<Obj>(),windows=new List<BlockWindow>(),restartAt=TokenStart};
-                }else latest=false;
+                }
             }
+            // After a long break, look at the newest blocks first and fill the gap behind them.
+            // Someone who was just paid should not wait for days of older blocks.
+            if(!older && !full && ledger.last>0 && LongBreak())latest=true;
             if(redraw!=null)redraw();
             if(watcher==null || watcher.HasExited){
                 if(watcher!=null)watcher.Dispose();
@@ -302,18 +320,16 @@ sealed partial class Wallet {
                 if(repairWidth<=5000)repairWidth=Math.Max(625,repairWidth/2);
             }
             bool more=false;
-            // On the first refresh use archive-capable RPCs for the older
-            // snapshot tail. Keep individual log filters bounded to 5,000.
-            int backPages=0,deltaWidth=ledger.snapshotThrough!=0 && !ledger.liveChecked?20000:5000;
-            bool waited=false;
+            int backPages=0,deltaWidth=5000;
+            bool waited=false,again=false;
             do{
                 if(token.IsCancellationRequested || ExpireSession())return;
                 bool repair=older && (full || ledger.Missing()>0);
                 bool forward=!older && !latest && ledger.last>0;
-                int width=repair?repairWidth:forward?deltaWidth:512;
+                int width=repair?(full?repairWidth:Math.Min(repairWidth,RecentPage)):forward?deltaWidth:512;
                 // A short gap after a new tip only needs one standard public window.
                 if(repair && ledger.windows.Count>1 && ledger.first-ledger.windows[ledger.windows.Count-2].end<=5001)width=Math.Min(width,5000);
-                if(!unread)SyncText(forward?"Checking new blocks via Nym…":full && repair?"Syncing through Nym, "+Math.Max(0,ledger.first-TokenStart).ToString("N0")+" older blocks left":repair?"Restoring missing history…":"Checking private activity…");
+                if(!unread)SyncText(forward?"Checking new blocks via Nym…":full && repair?"Syncing through Nym, "+Math.Max(0,ledger.first-TokenStart).ToString("N0")+" older blocks left":repair?"Newest blocks checked. Looking further back, "+ledger.Missing().ToString("N0")+" blocks left…":"Checking private activity…");
                 var request=new {action="scan",address=account,cursor=ledger.last,previous=ledger.anchor??"",
                     older=older?ledger.first:0,latest=latest,width=width,monitor=liveInbox};
                 await p.StandardInput.WriteLineAsync(codec.Serialize(request));await p.StandardInput.FlushAsync();
@@ -355,6 +371,7 @@ sealed partial class Wallet {
                     StopWatch();scanAt=liveTime.Elapsed.TotalSeconds+seconds;
                     SyncText("Provider busy. Progress saved. Try again later.");return;
                 }
+                if(latest && !again && failure=="network"){again=true;continue;}
                 if(forward && width>625 && (failure=="network" || failure=="range")){
                     deltaWidth=width/2;
                     continue;
@@ -388,7 +405,7 @@ sealed partial class Wallet {
                 if(repair && width==repairWidth){
                     long elapsed=Convert.ToInt64(data["ms"]);
                     if(elapsed>25000 && width>625)repairWidth=width/2;
-                    else if(elapsed<9000 && width<80000)repairWidth=width*2;
+                    else if(elapsed<9000 && width*2<=(full?widest:Math.Min(widest,RecentPage)))repairWidth=width*2;
                     ledger.batchWidth=repairWidth;
                 }
                 UpdateInbox(found,older,latest);
@@ -459,7 +476,7 @@ sealed partial class Wallet {
             }).ToList();
             long missing=ledger.Missing();
             range.Text=matches.Count+" saved, "+(ledger.snapshotThrough!=0?
-                "Snapshot"+(ledger.liveChecked?" + live":", offline")+", up to block "+ledger.last:ledger.last==0?(ledger.restartAt.HasValue?"Recheck saved history with Latest":"Load Latest to start"):missing>0?
+                "Snapshot"+(ledger.liveChecked?" + live":", offline")+", up to block "+ledger.last+(missing>0?", "+missing.ToString("N0")+" blocks left to check":""):ledger.last==0?(ledger.restartAt.HasValue?"Recheck saved history with Latest":"Load Latest to start"):missing>0?
                 missing.ToString("N0")+" blocks missing":(ledger.first<=TokenStart?"Full":"Checked")+", 2 sources, blocks "+ledger.floor+" – "+ledger.last);
             fill.Visibility=!scanning && missing>0?Visibility.Visible:Visibility.Collapsed;
             pause.Visibility=scanning?Visibility.Visible:Visibility.Collapsed;
@@ -548,7 +565,7 @@ sealed partial class Wallet {
         var buttons=new WrapPanel{Margin=new Thickness(0,18,0,0)};
         buttons.Children.Add(verify);buttons.Children.Add(hide);left.Children.Add(buttons);
         string peer=Str(row,Str(row,"to")==account?"from":"to");
-        right.Children.Add(Small(ButtonFor("eventContact",ContactName(peer)==""?"Save contact":"Contacts",()=>Contacts(peer,"",()=>EventPage(row))),ButtonFor("back","Activity",Activity)));
+        right.Children.Add(Small(ButtonFor("showProof","Show this to someone",()=>ProofPage(row)),ButtonFor("eventContact",ContactName(peer)==""?"Save contact":"Contacts",()=>Contacts(peer,"",()=>EventPage(row))),ButtonFor("back","Activity",Activity)));
         Add(Columns(left,right,1.2));
     }
     void ActivatePage(){

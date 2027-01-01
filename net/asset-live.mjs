@@ -12,6 +12,10 @@ import {walletFunds,available} from "./bundler.mjs";
 import {codeHashCall,checkCodeHashes} from "./codehash.mjs";
 import {route} from "./link.mjs";
 import {has,load,record,assetKeys,submitOp,submitPriority,receipt,encrypt,checkChains} from "./network.mjs";
+import {checkedEvents} from "./inbox.mjs";
+import {scanNodes} from "./runtime.mjs";
+import {STATEMENT,STATEMENT_HASH} from "./statement.mjs";
+import {checkPlan,direction,fact,forms,rising} from "./prove.mjs";
 
 const registryImpl="0x611a232746b0fe918f11cb25864d26b18800204c";
 const pins=[
@@ -91,6 +95,7 @@ export function assetHistory(sender){
     const paid=!!payment;
     if(paid)pairCosts(r,payment,null);
   return {failed:!!r?.failed,payout:payment?{block:payment.block,hash:payment.hash}:null,finishId:j.kind==="finalize"?j.handle:undefined,ownerOnly:j.ownerOnly===true,kind:j.kind,to:j.to,nonce:j.nonce,pending:!r,hash:r?.hash,fee:r?.fee,paid,
+    ...(j.kind==="prove"?{form:j.form,floor:j.floor,viewer:j.viewer,payments:j.payments}:{}),
     requestId:r?.requestId,resume:!!r?.requestId&&!done.has(String(!!j.ownerOnly)+r.requestId),block:r?.block};
  });
  for(const r of rows){
@@ -100,8 +105,64 @@ export function assetHistory(sender){
  }
  return rows;
 }
+const EMPTY=E.keccak256("0x");
+export const sameFact=(a,b)=>a.viewer===b.viewer&&a.form===b.form&&a.floor===b.floor&&
+ a.payments.map(x=>x.hash+":"+x.index).join()===b.payments.map(x=>x.hash+":"+x.index).join();
 export function assetsSession({state,ask,mark,reveal}){
  let draft,priorityCheck;
+ // One fact for one reader. Nothing moves, so no token or registry state matters.
+ async function prove(t,previous){
+  const {address:sender}=t,signing=!!previous;
+  let payments=previous?.payments;
+  if(!signing){
+   const {form,floor,viewer,events}=t;
+   assert(forms.includes(form)&&Array.isArray(events));
+   mark("proof-payments");
+   const [rows,account]=await Promise.all([checkedEvents(scanNodes,sender,events).catch(error=>{
+     if(error.code!=="H0S200_4444")throw error;
+     return checkedEvents(bulkNodes,sender,events);
+    }),state(t,true)]);
+   if(!account.active)throw Error("inactive");
+   payments=rising(rows).map(({hash,index,block,handle,from,to})=>({hash,index,block,handle,from,to}));
+   direction(payments,sender);
+   checkPlan({sender,viewer,form,floor,payments});
+  }
+  const {form,floor,viewer}=signing?previous:t;
+  const [s,funds,ready]=await Promise.all([state(t,true),walletFunds([p,q],sender),both(async v=>{
+    const code=form==="one"?EMPTY:E.keccak256(await v.getCode(STATEMENT));
+    const acl=X.bindings(v).acl;
+    return {code,mine:await Promise.all(payments.map(x=>acl.persistAllowed(x.handle,sender))),
+     open:form==="one"&&await acl.persistAllowed(payments[0].handle,viewer)};
+   }),available(route)]);
+  if(!s.active)throw Error("inactive");
+  if(form!=="one"&&ready.code!==STATEMENT_HASH)throw Error("statement");
+  assert(ready.mine.every(Boolean));
+  const plan={sender,kind:"prove",to:sender,units:"0",form,floor,viewer,payments,active:true,nonce:s.nonce,chain:97,cap};
+  // The same fact always has the same reader. Give the link again, without a fee.
+  const old=assetHistory(sender).find(r=>r.kind==="prove"&&!r.pending&&!r.failed&&sameFact(r,plan));
+  if(!signing&&(ready.open||old))return {existing:true,hash:old?.hash??null,...plan};
+  const key="asset-"+sender+"-"+s.nonce;
+  if(has(key)||has("op-"+sender+"-"+s.nonce)||has("credit-"+sender+"-"+s.nonce))throw Error("pending");
+  checkReserve(plan,funds);
+  const op=assetOperation(plan,s.owner),digest=X.digest(op);
+  if(signing){
+   for(const k of Object.keys(plan))assert.deepEqual(previous[k],plan[k],"changed");
+   if(Date.now()>=previous.expires)throw Error("expired");
+   assert.equal(previous.digest,digest);
+   const signature=(await ask("asset",digest)).signature;
+   assert(pq.verify(E.getBytes(signature),E.getBytes(digest),E.getBytes(t.publicKey)));
+   op.signature=E.concat([t.publicKey,signature]);
+   await submitOp(mark,key,op,{sender,owner:s.owner,nonce:s.nonce,active:true,to:sender,digest,kind:"prove",units:"0",form,floor,viewer,
+     payments:payments.map(({hash,index,handle})=>({hash,index,handle}))});
+   return receipt(key,mark);
+  }
+  mark("proof-check");
+  const [amounts]=await Promise.all([reveal(t,payments.map(x=>x.handle)),
+   both(async v=>{assert.equal(await v.call({from:X.EP,to:sender,data:op.callData,gasLimit:1550000n}),"0x");return true;}),
+   ep.getUserOpHash(op).then(onchain=>assert.equal(onchain,digest))]);
+  draft={...plan,shown:fact(form,floor,amounts),digest,expires:Date.now()+180000};
+  return draft;
+ }
  const settlement=settlementGate();
  const acl=publicAclWindow(client,mark);
  return async t=>{
@@ -150,11 +211,13 @@ export function assetsSession({state,ask,mark,reveal}){
    const [funds,{balance}]=await Promise.all([walletFunds([p,q],sender),inspect(sender,"assets")]);
    return {native:String(funds.native),deposit:String(funds.deposit),balance:String(balance),cap};
   }
+  if(action==="proveReview"){draft=null;return prove(t);}
   const signing=action==="assetSend";
   if(signing)assert.deepEqual(draft,t.review);
   else assert.equal(action,"assetReview");
   const previous=draft,checked=priorityCheck;
   draft=null;priorityCheck=null;
+  if(signing&&previous.kind==="prove")return prove(t,previous);
   const {kind,handle,ownerOnly=false}=signing?previous:t;
   assert(typeof ownerOnly==="boolean"&&(!ownerOnly||["shield","unshield","finalize"].includes(kind)));
   const tokenAddress=ownerOnly?ownerToken:X.T;

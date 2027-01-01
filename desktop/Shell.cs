@@ -273,7 +273,7 @@ sealed partial class Wallet {
             AutoReverse=true,RepeatBehavior=RepeatBehavior.Forever,EasingFunction=new SineEase{EasingMode=EasingMode.EaseInOut}});
     };
     foot.Children.Add(bar);foot.Children.Add(statusFrame);stamp.Margin=new Thickness(0,9,0,0);
-    var sign=Label("Blot 0.17.0",13,Grey,false);sign.Margin=stamp.Margin;
+    var sign=Label("Blot 0.18.0",13,Grey,false);sign.Margin=stamp.Margin;
     foot.Children.Add(Between(stamp,sign));DockPanel.SetDock(foot,Dock.Bottom);body.Children.Add(foot);
     scroll.Content=page;body.Children.Add(scroll);
     frame=new DockPanel();DockPanel.SetDock(side,Dock.Top);frame.Children.Add(side);frame.Children.Add(body);Content=frame;

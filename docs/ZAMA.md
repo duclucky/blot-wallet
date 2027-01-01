@@ -1,6 +1,6 @@
 # Zama integration
 
-Blot uses the Zama Protocol on BSC Testnet for balances and payment amounts. It uses Zama's own confidential token, cUSDCMock, and no private token contract of our own for normal payments.
+Blot uses the Zama Protocol on BSC Testnet for balances and payment amounts. It uses Zama's own confidential token, cUSDCMock, and no token contract of our own for normal payments. One small contract of ours computes on the encrypted amounts for proof links.
 
 | Step | What happens |
 |---|---|
@@ -8,6 +8,8 @@ Blot uses the Zama Protocol on BSC Testnet for balances and payment amounts. It 
 | Make private | `wrap` turns USDCMock into cUSDCMock, one for one. The amount is public. |
 | Pay | The SDK encrypts the amount for the account and token. `confidentialTransfer(address, bytes32, bytes)` moves it. The chain stores ciphertext handles. |
 | Read | The account signs a one-day Permit V2 with ML-DSA-65. The relayer and key holders return the value encrypted to a key that exists only in memory. |
+| Prove a total | `Statement.total` adds up to ten encrypted amounts as `euint128`, so the sum cannot overflow. The reader gets access to the sum only. |
+| Prove a minimum | `Statement.atLeast` compares the encrypted sum with a public minimum. The reader gets access to one encrypted yes or no. |
 | Make public | The wallet asks for an unwrap, waits for the public decryption proof and collects the payout. The amount is public. |
 
 ## A post-quantum account as the permit signer
@@ -15,6 +17,14 @@ Blot uses the Zama Protocol on BSC Testnet for balances and payment amounts. It 
 Zama's permit check calls ERC-1271 when the signer is a contract. Blot's account answers that call through the ML-DSA-65 precompile, so one key covers both payments and permits. The SDK documentation does not describe this combination. We confirmed it on BSC Testnet, in the app and in the browser.
 
 The permit covers one account and one token, for one day, and names no delegate. The wallet checks each of those fields before signing. It reads through the permit only when the person asks to see a balance or payment.
+
+## Access for one fact
+
+The amounts stay in the token. The wallet gives `Statement` access with `allowTransient`, which ends with the transaction. The contract takes each amount through `FHE.fromExternal`, which refuses a value the calling account may not use. It then allows the result to itself and to the reader. Access to a result cannot be withdrawn, and the wallet says so before the person signs.
+
+The reader is an ordinary key made for one statement. It never holds funds. It can sign one kind of message: a one-day permit for that result.
+
+`Statement` is not deployed yet. It is tested in a local EVM with stand-ins for Zama's executor and access list, and by unsigned simulation against the real ones on BSC Testnet.
 
 ## What the wallet checks
 

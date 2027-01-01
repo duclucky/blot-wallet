@@ -102,6 +102,9 @@ static class Ui {
             Check("opens the conversion form",Has("assetAmount") && Words().Any(w=>w=="What everyone will see"));
             Press("activity");Press("filterReceived");
             Check("activity filters work",!Find("filterReceived").Current.IsEnabled && Find("filterAll").Current.IsEnabled);
+            Press("proofs");Check("lists no proof links yet",Says("No proof links on this PC yet"));
+            Press("newProof");Press("review");Check("a proof needs a payment",Says("Choose at least one payment"));
+            Press("filterProof2");Type("floor","0");Check("a minimum has its own field",Has("floor") && !Find("filterProof2").Current.IsEnabled);
 
             }else{
             Press("security");Press("check");

@@ -50,6 +50,7 @@ const p = provider(RPC[1]),
 // The BNB and OnFinality hosts are pinned independently of the write path.
 // Serialize the public OnFinality reads to avoid bursts on its free endpoint.
 import {historyRPC,archiveRPC} from "./policy.mjs";
+import {dropped} from "./inbox.mjs";
 function historyNode(url,operator,code){
   let queue=Promise.resolve(),next=0,blockedUntil=0;
   const busy=()=>Object.assign(Error("throttled"),{code:"H"+code+"S429_busy",retrySeconds:Math.ceil((blockedUntil-Date.now())/1000)});
@@ -69,6 +70,7 @@ function historyNode(url,operator,code){
       throw busy();
     }
     const json=await res.json();
+    if(operator==="publicnode" && res.status===200 && dropped(json,items,method))throw Object.assign(Error("pruned"),{code:"H0S200_4444"});
     if(items && res.status===200 && Array.isArray(json) && !json.some(m=>m.error))return json;
     if(items && res.status===200 && Array.isArray(json) && json.some(m=>m.error)){
       if(operator==="publicnode" && json.some(m=>m.error?.code===4444) &&

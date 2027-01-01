@@ -15,6 +15,7 @@ sealed partial class Wallet {
           case "unshield":return "Make public";
           case "finalize":return "Collect";
           case "payout":return "Received";
+          case "prove":return "Proof link";
           default:return "Transfer";
         }
     }
@@ -252,6 +253,8 @@ sealed partial class Wallet {
             foreach(Obj e in rows)if(Convert.ToBoolean(e["pending"]))stuck=true;
             if(identity!=null)identity["assetAttention"]=attention;
             foreach(Obj e in rows){
+                // Finished proofs have their own page. A pending one still blocks the next step.
+                if(Str(e,"kind")=="prove" && !Convert.ToBoolean(e["pending"]))continue;
                 if(finishes.ContainsKey(PairKey(e,"requestId")))continue;
                 if(Str(e,"paid")=="True" && e.ContainsKey("payout") && e["payout"] is Obj){
                     Obj payment=(Obj)e["payout"];
@@ -357,6 +360,7 @@ sealed partial class Wallet {
     void AssetReceipt(Obj r){
         ForgetBalance();StartPage("","");
         string kind=Str(r,"kind");
+        if(kind=="prove"){Proofs();return;}
         if(kind=="failed"){
             var failed=PaymentPane("Payout attempt failed");
             FactLine(failed,"attemptFee","Network fee",Fee(r["fee"]));

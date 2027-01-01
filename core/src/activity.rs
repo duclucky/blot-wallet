@@ -21,22 +21,24 @@ pub fn key(seed: &crate::vault::Secret) -> Zeroizing<[u8; 32]> {
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fs, io::Read, os::windows::fs::MetadataExt, path::Path};
 
+// A proof of ten payments is the longest record.
+const LIMIT: u64 = 16384;
 fn hex_field(v: &Value, digits: usize) -> Option<&str> {
     let s = v.as_str()?.strip_prefix("0x")?;
     (s.len() == digits && s.bytes().all(|c| c.is_ascii_hexdigit())).then_some(v.as_str()?)
 }
 fn read(path: &Path) -> Option<Value> {
     let m = fs::symlink_metadata(path).ok()?;
-    if !m.is_file() || m.file_attributes() & 0x400 != 0 || m.len() > 4096 {
+    if !m.is_file() || m.file_attributes() & 0x400 != 0 || m.len() > LIMIT {
         return None;
     }
     let mut bytes = Vec::new();
     fs::File::open(path)
         .ok()?
-        .take(4097)
+        .take(LIMIT + 1)
         .read_to_end(&mut bytes)
         .ok()?;
-    if bytes.len() > 4096 {
+    if bytes.len() as u64 > LIMIT {
         return None;
     }
     serde_json::from_slice(&bytes).ok()

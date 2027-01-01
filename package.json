@@ -1,6 +1,6 @@
 {
   "name": "blot-wallet",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -8,7 +8,7 @@
     "node": ">=26.13.0"
   },
   "scripts": {
-    "test": "node --test net/*.test.mjs",
+    "test": "node --test net/*.test.mjs contracts/*.test.mjs",
     "build": "node build/build.mjs all"
   },
   "dependencies": {
@@ -23,6 +23,7 @@
     "@ethereumjs/common": "10.2.0",
     "@ethereumjs/evm": "10.2.0",
     "@ethereumjs/util": "10.2.0",
+    "@fhevm/solidity": "0.14.9",
     "@openzeppelin/contracts": "5.5.0",
     "esbuild": "0.28.2",
     "solc": "0.8.27"

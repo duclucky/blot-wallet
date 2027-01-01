@@ -1,6 +1,7 @@
 mod activity;
 mod authorize;
 mod payments;
+mod proof;
 mod recovery;
 mod requests;
 mod runtime;
@@ -296,6 +297,7 @@ fn handle(
                 state.current(|s| Ok((vault::predict(&vault::key_hash(s)), activity::key(s))))?;
             activity::recent(&runtime::folder()?.join("journal"), &account, &key)
         }
+        "proof_link" => Ok(json!(state.current(|seed| proof::link(seed, &req["row"], &req["row"]["hash"]).ok_or("This proof link cannot be rebuilt."))?)),
         "observe" => payments::observe(state, link, &req),
         "payment" => {
             if req["req"]["action"] == "assetSend" || req["req"]["action"] == "submit" || req["req"]["action"] == "activate" || req["req"]["action"] == "withdraw" || req["req"]["action"] == "release" {

@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 
-const VERSION="0.17.0";
+const VERSION="0.18.0";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const at=(...p)=>path.join(root,...p),out=(...p)=>at("out",...p);
 fs.mkdirSync(out(),{recursive:true});
@@ -152,7 +152,7 @@ function desktop(){
   const snapshot=history();put(out("history97.bin"),snapshot);
   const up=data=>hash(data).toUpperCase();
   put(out("Wallet.cs"),fs.readFileSync(at("desktop/Wallet.cs"),"utf8").replace("INDEX_DIGEST",up(snapshot)).replace("CORE_DIGEST",up(fs.readFileSync(path.join(app,"blot-core.exe")))));
-  const sources=["HistoryIndex","Ink","Shell","Pages","Privacy","Payments","Recovery","Inbox","Recipients","Assets"].map(n=>at("desktop",n+".cs"));
+  const sources=["HistoryIndex","Ink","Shell","Pages","Privacy","Payments","Recovery","Inbox","Recipients","Assets","Proof"].map(n=>at("desktop",n+".cs"));
   const refs=["/r:System.Security.dll","/r:System.Web.Extensions.dll","/r:System.Xaml.dll",
     ...["WindowsBase","PresentationCore","PresentationFramework"].map(n=>"/r:"+path.join(framework(),"WPF",n+".dll")),
     "/resource:"+out("history97.bin")+",history97.bin",out("Wallet.cs"),...sources];

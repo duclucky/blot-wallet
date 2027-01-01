@@ -4,7 +4,7 @@ Generated from `package-lock.json` and `Cargo.lock`. Every version is pinned.
 
 ## Points to know
 
-- Zama packages use BSD-3-Clause-Clear. It allows this test build and grants no patent rights. A commercial launch needs an agreement with Zama.
+- Zama packages use BSD-3-Clause-Clear. It allows this test build and grants no patent rights. A commercial launch needs an agreement with Zama. `contracts/Statement.sol` is compiled with Zama's Solidity library under the same licence.
 - Nym code is Apache-2.0. The desktop transport in `vendor/nym` contains earlier changes to its TCP buffers and HTTP handling, described in `vendor/licenses/THIRD-PARTY.txt`.
 - `npm audit` reports 2 issues, one of them high (`tmp`). Both come from the Solidity compiler, which is used only to build and is not shipped.
 - `memorystream`, also from that compiler, states no licence. It is not shipped.
@@ -92,11 +92,13 @@ Generated from `package-lock.json` and `Cargo.lock`. Every version is pinned.
 | @ethereumjs/rlp | 10.2.0 | MPL-2.0 |
 | @ethereumjs/statemanager | 10.2.0 | MPL-2.0 |
 | @ethereumjs/util | 10.2.0 | MPL-2.0 |
+| @fhevm/solidity | 0.14.9 | BSD-3-Clause-Clear |
 | @js-sdsl/ordered-map | 4.4.2 | MIT |
 | @openzeppelin/contracts | 5.5.0 | MIT |
 | command-exists | 1.2.10 | MIT |
 | commander | 8.3.0 | MIT |
 | debug | 4.4.3 | MIT |
+| encrypted-types | 0.0.4 | MIT |
 | esbuild | 0.28.2 | MIT |
 | eventemitter3 | 5.0.4 | MIT |
 | follow-redirects | 1.16.3 | MIT |
@@ -121,6 +123,7 @@ For 64-bit Windows, including crates used only while building.
 | argon2 | 0.5.3 | MIT OR Apache-2.0 |
 | arrayvec | 0.7.9 | MIT OR Apache-2.0 |
 | autocfg | 1.5.2 | Apache-2.0 OR MIT |
+| base16ct | 0.2.0 | Apache-2.0 OR MIT |
 | base64ct | 1.8.3 | Apache-2.0 OR MIT |
 | bip39 | 2.2.2 | CC0-1.0 |
 | bitcoin_hashes | 0.14.101 | CC0-1.0 |
@@ -134,26 +137,33 @@ For 64-bit Windows, including crates used only while building.
 | cipher | 0.4.4 | MIT OR Apache-2.0 |
 | cmov | 0.5.4 | Apache-2.0 OR MIT |
 | const-oid | 0.10.3 | Apache-2.0 OR MIT |
+| const-oid | 0.9.6 | Apache-2.0 OR MIT |
 | cpufeatures | 0.2.17 | MIT OR Apache-2.0 |
 | cpufeatures | 0.3.2 | MIT OR Apache-2.0 |
 | crc32fast | 1.5.6 | MIT OR Apache-2.0 |
+| crypto-bigint | 0.5.5 | Apache-2.0 OR MIT |
 | crypto-common | 0.1.7 | MIT OR Apache-2.0 |
 | crypto-common | 0.2.2 | MIT OR Apache-2.0 |
 | ctutils | 0.4.9 | Apache-2.0 OR MIT |
 | der | 0.8.3 | Apache-2.0 OR MIT |
+| der | 0.7.10 | Apache-2.0 OR MIT |
 | digest | 0.10.7 | MIT OR Apache-2.0 |
 | digest | 0.11.3 | MIT OR Apache-2.0 |
+| elliptic-curve | 0.13.8 | Apache-2.0 OR MIT |
 | fdeflate | 0.3.7 | MIT OR Apache-2.0 |
+| ff | 0.13.1 | MIT/Apache-2.0 |
 | flate2 | 1.2.0 | MIT OR Apache-2.0 |
 | generic-array | 0.14.7 | MIT |
 | getrandom | 0.2.17 | MIT OR Apache-2.0 |
 | getrandom | 0.3.4 | MIT OR Apache-2.0 |
 | getrandom | 0.4.4 | MIT OR Apache-2.0 |
+| group | 0.13.0 | MIT/Apache-2.0 |
 | hex | 0.4.3 | MIT OR Apache-2.0 |
 | hex-conservative | 0.2.3 | CC0-1.0 |
 | hybrid-array | 0.4.16 | MIT OR Apache-2.0 |
 | inout | 0.1.4 | MIT OR Apache-2.0 |
 | itoa | 1.0.19 | MIT OR Apache-2.0 |
+| k256 | 0.13.4 | Apache-2.0 OR MIT |
 | keccak | 0.1.6 | Apache-2.0 OR MIT |
 | keccak | 0.2.4 | Apache-2.0 OR MIT |
 | memchr | 2.8.4 | Unlicense OR MIT |
@@ -174,6 +184,7 @@ For 64-bit Windows, including crates used only while building.
 | quote | 1.0.47 | MIT OR Apache-2.0 |
 | rand_core | 0.6.4 | MIT OR Apache-2.0 |
 | rand_core | 0.10.1 | MIT OR Apache-2.0 |
+| sec1 | 0.7.3 | Apache-2.0 OR MIT |
 | serde | 1.0.230 | MIT OR Apache-2.0 |
 | serde_core | 1.0.230 | MIT OR Apache-2.0 |
 | serde_derive | 1.0.230 | MIT OR Apache-2.0 |

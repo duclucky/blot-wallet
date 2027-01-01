@@ -109,9 +109,9 @@ async function preflight(op,meta){
   if(op.initCode!=="0x")return;
   const nonces=await Promise.all([p,q].map(v=>new E.Contract(op.sender,X.walletABI,v).getNonce()));
   if(nonces.some(n=>n!==BigInt(op.nonce)))throw Error("conflict");
-  // handleOps succeeds even when the inner call reverts. Run the plain transfer
-  // from EntryPoint, as execution will. FHE inputs are left to the receipt check.
-  if(meta.kind!=="bnb"&&meta.kind!=="usd")return;
+  // handleOps succeeds even when the inner call reverts. Run a plain transfer
+  // or a proof from EntryPoint, as execution will. FHE inputs are left to the receipt check.
+  if(!["bnb","usd","prove"].includes(meta.kind))return;
   const call={from:X.EP,to:op.sender,data:op.callData,gasLimit:1550000n};
   const runs=await Promise.allSettled([p,q].map(v=>v.call(call)));
   if(runs.some(r=>r.status==="rejected"&&r.reason?.code==="CALL_EXCEPTION"))throw Error("rejected");

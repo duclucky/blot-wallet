@@ -220,14 +220,14 @@ export function session(ask, mark) {
         return E.concat([publicKey,sig]);
       });
     }
-    if(["assetReview","assetSend","review","submit","activate","creditReview","withdraw"].includes(action)){
+    if(["assetReview","proveReview","assetSend","review","submit","activate","creditReview","withdraw"].includes(action)){
       if(assetHistory(sender).some(x=>x.pending))throw Error("assetPending");
     }
-    if(["assetReview","assetSend"].includes(action)){
+    if(["assetReview","proveReview","assetSend"].includes(action)){
       if(unpaid)throw Error("creditPending");
       if(key&&!has(key+"-receipt"))throw Error("pending");
     }
-    if(["assets","assetLog","assetCheck","assetReview","assetSend","findUnwrap"].includes(action))return assets(t);
+    if(["assets","assetLog","assetCheck","assetReview","proveReview","assetSend","findUnwrap"].includes(action))return assets(t);
     if(action==="checkCredit"){
       if(!lastCredit)throw Error("unknown");
       const j=load(lastCredit);

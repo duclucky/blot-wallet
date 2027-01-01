@@ -33,10 +33,11 @@ Run one step with `node build/build.mjs <step>`, or everything with `Build Blot.
 
 | Command | Covers | Network |
 |---|---|---|
-| `npm test` | Payment rules, recovery, receipts, permits, network policy | None |
+| `npm test` | Payment rules, recovery, receipts, permits, network policy, proof links and their contract | None |
 | `cargo test --manifest-path core/Cargo.toml` | Vault, signing rules, runtime checks | None |
 | `checks/ui.cs` | Uses the built app on a separate Windows desktop. Compile it with the command in its header. | Optional |
 | `checks/installer.ps1` | Install, verify, repair, refuse changed files, remove | None |
+| `checks/history.ps1` | How new blocks join the packaged history, and that no gap is hidden | None |
 | `node checks/core.mjs out/app --live` | The core with a throwaway wallet | Reads through Nym |
 | `node checks/nym.mjs 10` | Tunnel set-up, latency and direct connections | Public requests |
 | `node checks/cut.mjs` | Network loss without a direct fallback | Public requests |
